@@ -26,7 +26,9 @@ data class UiState(
     val collectionTitle: String = "",
     val videos: List<VideoItem> = emptyList(),
     val focusedIndex: Int = 0,
-    val selectedVideo: VideoItem? = null
+    val selectedVideo: VideoItem? = null,
+    val ads: com.bodhiscan.tv.ads.RumorConfig? = null,
+    val adSession: String = java.util.UUID.randomUUID().toString()
 )
 
 class MainViewModel(
@@ -45,6 +47,7 @@ class MainViewModel(
             val config = apiService.fetchConfig()
             _uiState.update { state ->
                 state.copy(
+                    ads = config.ads,
                     announcementHeadline = config.headline
                         ?: state.announcementHeadline,
                     announcementMessage = config.message

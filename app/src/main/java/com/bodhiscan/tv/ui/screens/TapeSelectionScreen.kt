@@ -84,6 +84,7 @@ fun TapeSelectionScreen(
                 .padding(horizontal = 48.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
+            com.bodhiscan.tv.ads.RumorDisplay(state.ads, state.adSession)
             // Top Section: Header & Focused Detail Banner
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Top Row: Collection Title & Back button

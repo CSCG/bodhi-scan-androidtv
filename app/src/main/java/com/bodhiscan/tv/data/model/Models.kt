@@ -3,6 +3,7 @@ package com.bodhiscan.tv.data.model
 import com.google.gson.annotations.SerializedName
 
 data class ConfigResponse(
+    @SerializedName("ads") val ads: com.bodhiscan.tv.ads.RumorConfig? = null,
     @SerializedName("headline")
     val headline: String? = null,
     @SerializedName("message")

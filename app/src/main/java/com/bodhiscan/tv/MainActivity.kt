@@ -137,6 +137,8 @@ fun BodhiScanApp(viewModel: MainViewModel) {
             state.selectedVideo?.let { video ->
                 VideoPlayerScreen(
                     video = video,
+                    ads = state.ads,
+                    adSession = state.adSession,
                     onDismiss = viewModel::onPlayerDismissed
                 )
             } ?: run {

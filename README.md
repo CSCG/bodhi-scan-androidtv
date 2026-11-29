@@ -13,3 +13,7 @@ A 10-foot Android TV application for **BodhiScan Digitization Services**, ported
 - **High-Definition Video Playback**: Fullscreen video player with D-Pad controls (Play/Pause, Rewind 10s, Forward 10s, scrub/progress bar, timestamps), error recovery, and automatic return to the tape grid.
 - **Sentry Error Logging**: Equivalent Sentry telemetry reporting ported directly to capture API/parser issues.
 - **Bodhi Industries Branding**: Preserves original branding footer logos and signature cyan (`#00A8FF`) on dark obsidian (`#0F1115`) visual identity.
+
+## Rumor advertising
+
+Optional gallery sponsorships and video ad breaks are integrated with Rumor. Ads remain disabled until public placement settings are configured in the shared backend. See [configuration, build and TV validation](docs/RUMOR.md). CI produces the current debug APK; the APK at the repository root is a legacy build.

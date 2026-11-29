@@ -20,7 +20,7 @@ data class RumorConfig(
     } catch (_: Exception) { false }
 
     fun videoTag(session: String): String? {
-        if (!valid() || !Regex("[a-zA-Z0-9_-]{1,200}").matches(videoPlacement)) return null
+        if (!valid() || videoPlacement.isNullOrBlank() || !Regex("[a-zA-Z0-9_-]{1,200}").matches(videoPlacement)) return null
         val mids = midrollSeconds.orEmpty().filter { it in 1..86400 }.distinct().sorted().take(8)
         val endpoint = if (mids.isEmpty()) "vast" else "vmap"
         fun enc(value: String) = URLEncoder.encode(value, "UTF-8")

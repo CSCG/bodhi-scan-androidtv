@@ -3,6 +3,7 @@ package com.bodhiscan.tv
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,23 +91,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Back key behavior matching Roku's onKeyEvent
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            when (currentScreen) {
-                AppScreen.PLAYER -> {
-                    viewModel.onPlayerDismissed()
-                    return true
-                }
-                AppScreen.SELECTION -> {
-                    viewModel.onBackToAuth()
-                    return true
-                }
-                AppScreen.AUTH -> {
-                    // Standard system back
-                }
-            }
-        }
-
         return super.onKeyDown(keyCode, event)
     }
 }
@@ -114,6 +98,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun BodhiScanApp(viewModel: MainViewModel) {
     val state by viewModel.uiState.collectAsState()
+    BackHandler(enabled = state.currentScreen == AppScreen.SELECTION) { viewModel.onBackToAuth() }
 
     when (state.currentScreen) {
         AppScreen.AUTH -> {

@@ -26,7 +26,7 @@ fun RumorDisplay(config: RumorConfig?, session: String) {
     var counted by remember(config, session) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(config, session) {
-        if (config?.valid() != true || !Regex("[a-zA-Z0-9_-]{1,200}").matches(config.displayPlacement)) return@LaunchedEffect
+        if (config?.valid() != true || !Regex("[a-zA-Z0-9_-]{1,200}").matches(config.displayPlacement.orEmpty())) return@LaunchedEffect
         ad = withContext(Dispatchers.IO) {
             try {
                 val context = JSONObject().put("placement_id", config.displayPlacement).put("session_id", session).put("device", "tv")

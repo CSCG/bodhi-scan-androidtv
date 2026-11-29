@@ -23,3 +23,7 @@ The viewing session ID is a random UUID, unrelated to customer PINs or tape iden
 Run `gradle --no-daemon testDebugUnitTest assembleDebug lintDebug` with Gradle 9.3.1, Java 21 and Android SDK 36. GitHub Actions runs these checks and attaches a debug APK. The old root-level APK remains a legacy artifact; use the new CI artifact or rebuild source. Production signing remains your normal release process.
 
 Physical TV acceptance is still required: D-pad/player controls, Back during loading and playback, no fill, offline recovery, seeking over mid-roll offsets, background/resume, pods with multiple ads and long content. CI build/unit/lint success is not device or store certification. Set `enabled=false` and pause the Rumor campaign to stop integrations; clients reload config on app startup.
+
+### Browser casting
+
+The streaming portal preserves its Chromecast, AirPlay, and W3C Remote Playback support. Moving playback to a receiver cancels any local Rumor video ad; selecting tapes while casting does not start local ad breaks. The default Chromecast receiver and AirPlay/Remote Playback content stream do not yet insert Rumor video ads. Receiver-side ad delivery needs a separate integration and physical-device validation. Native Roku and Android TV apps use their own ad integrations.

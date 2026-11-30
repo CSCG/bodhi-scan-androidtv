@@ -34,37 +34,38 @@ fun VideoPlayerScreen(
 ) {
     BackHandler { onDismiss() }
     // AndroidView.factory is not rerun for ordinary recomposition. Recreate and
-    // release the player when the selected tape or its advertising config changes.
-    key(video.videoUrl, ads, adSession) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var playback by remember { mutableStateOf<RumorPlayback?>(null) }
-    var view by remember { mutableStateOf<PlayerView?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    Box(modifier.fillMaxSize().background(Color.Black).testTag("video_player_screen")) {
-        AndroidView(factory = { context ->
-            PlayerView(context).apply {
-                useController = true
-                setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
-                setShowNextButton(false); setShowPreviousButton(false)
-                contentDescription = video.title
-                view = this
-                playback = RumorPlayback(context, this, video.videoUrl, ads, adSession, onDismiss, { failed = true })
-                requestFocus()
+    // release the player when the selected tape changes. A late config response
+    // applies to the next tape; it must not restart content already playing.
+    key(video.videoUrl) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        var playback by remember { mutableStateOf<RumorPlayback?>(null) }
+        var view by remember { mutableStateOf<PlayerView?>(null) }
+        var failed by remember { mutableStateOf(false) }
+        Box(modifier.fillMaxSize().background(Color.Black).testTag("video_player_screen")) {
+            AndroidView(factory = { context ->
+                PlayerView(context).apply {
+                    useController = true
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
+                    setShowNextButton(false); setShowPreviousButton(false)
+                    contentDescription = video.title
+                    view = this
+                    playback = RumorPlayback(context, this, video.videoUrl, ads, adSession, onDismiss, { failed = true })
+                    requestFocus()
+                }
+            }, modifier = Modifier.fillMaxSize())
+            if (failed) {
+                Button(onClick = onDismiss, modifier = Modifier.align(Alignment.Center).testTag("player_error_back")) {
+                    Text("Playback unavailable · Back to tapes")
+                }
             }
-        }, modifier = Modifier.fillMaxSize())
-        if (failed) {
-            Button(onClick = onDismiss, modifier = Modifier.align(Alignment.Center).testTag("player_error_back")) {
-                Text("Playback unavailable · Back to tapes")
+            Text(video.title, color=Color.White, modifier=Modifier.align(Alignment.TopStart).padding(16.dp).testTag("player_video_title"))
+        }
+        DisposableEffect(lifecycle) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) playback?.player?.pause()
             }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer); playback?.release(view); playback=null; view=null }
         }
-        Text(video.title, color=Color.White, modifier=Modifier.align(Alignment.TopStart).padding(16.dp).testTag("player_video_title"))
-    }
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) playback?.player?.pause()
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); playback?.release(view); playback=null; view=null }
-    }
     }
 }

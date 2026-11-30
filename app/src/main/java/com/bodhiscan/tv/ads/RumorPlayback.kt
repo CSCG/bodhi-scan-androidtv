@@ -76,9 +76,13 @@ class RumorPlayback(
     }
     private fun resumeWithoutAds() {
         if (released || fallback) return
+        // IMA can report an error after ON_STOP or a user pause. Preserve that intent,
+        // and prefer the current content position over the watchdog's last sample.
+        val shouldPlay = player.playWhenReady
+        val resumeAt = player.contentPosition.takeIf { it >= 0 } ?: contentPosition
         fallback = true
-        player.setMediaItem(MediaItem.fromUri(contentUrl), contentPosition)
-        player.prepare(); player.playWhenReady = true
+        player.setMediaItem(MediaItem.fromUri(contentUrl), resumeAt)
+        player.prepare(); player.playWhenReady = shouldPlay
     }
     fun release(view: PlayerView?) {
         if (released) return

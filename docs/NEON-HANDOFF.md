@@ -13,3 +13,5 @@ Key adaptation points:
 - Keep private tape URLs/PINs/collection identifiers out of Rumor ad requests. Use the public ad-media Bunny zone without changing private tape-zone protection.
 
 CI has passed unit tests, APK assembly, and lint. Still test real Android TV ad loading/no-fill/timeouts, Back/seek/focus, background/resume, content recovery, and the actual Bunny Pull Zone. Start with one house pre-roll and no mid-rolls before enabling paid placements. No store certification or physical-device validation is implied.
+
+The adversarial pass adds regressions for null mid-roll offsets and ad failure after a pause/seek. Fallback must retain `playWhenReady` and the current content position: an IMA callback arriving after ON_STOP must not restart background audio. The screen keys its player lifetime by tape URL, ad config, and session so a changed tape cannot retain an old AndroidView player. Robolectric tests exercise the real Media3 player state; IMA network/device behavior still needs physical testing.

@@ -33,6 +33,9 @@ fun VideoPlayerScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler { onDismiss() }
+    // AndroidView.factory is not rerun for ordinary recomposition. Recreate and
+    // release the player when the selected tape or its advertising config changes.
+    key(video.videoUrl, ads, adSession) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var playback by remember { mutableStateOf<RumorPlayback?>(null) }
     var view by remember { mutableStateOf<PlayerView?>(null) }
@@ -62,5 +65,6 @@ fun VideoPlayerScreen(
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); playback?.release(view); playback=null; view=null }
+    }
     }
 }

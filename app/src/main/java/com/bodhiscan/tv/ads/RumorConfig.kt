@@ -11,7 +11,7 @@ data class RumorConfig(
     @SerializedName("android_video_placement") val videoPlacement: String = "",
     @SerializedName("android_display_placement") val displayPlacement: String = "",
     @SerializedName("pod_size") val podSize: Int = 1,
-    @SerializedName("midroll_seconds") val midrollSeconds: List<Int>? = emptyList()
+    @SerializedName("midroll_seconds") val midrollSeconds: List<Int?>? = emptyList()
 ) {
     fun valid(): Boolean = try {
         val uri = URI(serverUrl)
@@ -21,7 +21,7 @@ data class RumorConfig(
 
     fun videoTag(session: String): String? {
         if (!valid() || videoPlacement.isNullOrBlank() || !Regex("[a-zA-Z0-9_-]{1,200}").matches(videoPlacement)) return null
-        val mids = midrollSeconds.orEmpty().filter { it in 1..86400 }.distinct().sorted().take(8)
+        val mids = midrollSeconds.orEmpty().filterNotNull().filter { it in 1..86400 }.distinct().sorted().take(8)
         val endpoint = if (mids.isEmpty()) "vast" else "vmap"
         fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
         return "$serverUrl/v1/$endpoint?placement=${enc(videoPlacement)}&device=tv&session=${enc(session)}" +

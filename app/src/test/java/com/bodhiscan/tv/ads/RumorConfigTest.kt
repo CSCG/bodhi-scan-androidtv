@@ -22,6 +22,20 @@ class RumorConfigTest {
   assertTrue(tag.endsWith("midroll=60,600"))
   assertFalse(tag.contains("content"))
  }
+ @Test fun skippedPrerollRequestsOnlyConfiguredMidrolls() {
+  val config = RumorConfig(true, "https://rumor.example", "video", preroll = false)
+  assertNull(config.videoTag("opaque"))
+  val data = config.copy(midrollSeconds = listOf(65, 700)).videoTag("opaque")!!
+  val xml = java.net.URLDecoder.decode(data.substringAfter("data:application/xml,"), "UTF-8")
+  val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+      .parse(xml.byteInputStream())
+  val breaks = doc.getElementsByTagName("vmap:AdBreak")
+  assertEquals(2, breaks.length)
+  assertEquals("00:01:05", breaks.item(0).attributes.getNamedItem("timeOffset").nodeValue)
+  assertEquals("00:11:40", breaks.item(1).attributes.getNamedItem("timeOffset").nodeValue)
+  assertTrue(breaks.item(0).textContent.startsWith("https://rumor.example/v1/vast?placement=video&"))
+ }
+
  @Test fun noMidrollUsesVast() {
   assertTrue(RumorConfig(true,"https://rumor.example","video").videoTag("opaque")!!.contains("/v1/vast?"))
  }

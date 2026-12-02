@@ -6,11 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.bodhiscan.tv.ui.AppScreen
 import com.bodhiscan.tv.ui.MainViewModel
@@ -119,7 +122,10 @@ fun BodhiScanApp(viewModel: MainViewModel) {
             )
         }
         AppScreen.PLAYER -> {
-            state.selectedVideo?.let { video ->
+            if (state.loadingPlayback) {
+                BackHandler { viewModel.onPlayerDismissed() }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else state.selectedVideo?.let { video ->
                 VideoPlayerScreen(
                     video = video,
                     ads = state.ads,

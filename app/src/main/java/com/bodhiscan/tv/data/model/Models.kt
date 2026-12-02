@@ -3,7 +3,6 @@ package com.bodhiscan.tv.data.model
 import com.google.gson.annotations.SerializedName
 
 data class ConfigResponse(
-    @SerializedName("ads") val ads: com.bodhiscan.tv.ads.RumorConfig? = null,
     @SerializedName("headline")
     val headline: String? = null,
     @SerializedName("message")
@@ -13,6 +12,8 @@ data class ConfigResponse(
 )
 
 data class AuthResponse(
+    @SerializedName("ads") val ads: com.bodhiscan.tv.ads.RumorConfig? = null,
+    @SerializedName("event_token") val eventToken: String? = null,
     @SerializedName("success")
     val success: Boolean = false,
     @SerializedName("title")
@@ -24,6 +25,7 @@ data class AuthResponse(
 )
 
 data class VideoItem(
+    @SerializedName("id") val id: Int = 0,
     @SerializedName("title")
     val title: String = "",
     @SerializedName("description")

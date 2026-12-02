@@ -1,6 +1,6 @@
 # Rumor integration — Android TV 1.3.0
 
-The collection screen can show a Rumor sponsor image, and the player now uses Media3/IMA for VAST pre-roll pods or VMAP schedules. Advertising is disabled unless `api/config.php` explicitly enables it and provides valid public placement IDs. No administrator or storage credentials belong in the app.
+The collection screen can show a Rumor sponsor image, and the player now uses Media3/IMA for VAST pre-roll pods or VMAP schedules. Advertising is disabled unless `api/auth.php` explicitly enables it and provides valid public placement IDs. No administrator or storage credentials belong in the app.
 
 The shared streaming backend in `CSCG/bodhi-scan-app` publishes these public settings from `private/rumor_ads.php`:
 
@@ -27,3 +27,5 @@ Physical TV acceptance is still required: D-pad/player controls, Back during loa
 ### Browser casting
 
 The streaming portal preserves its Chromecast, AirPlay, and W3C Remote Playback support. Moving playback to a receiver cancels any local Rumor video ad; selecting tapes while casting does not start local ad breaks. The default Chromecast receiver and AirPlay/Remote Playback content stream do not yet insert Rumor video ads. Receiver-side ad delivery needs a separate integration and physical-device validation. Native Roku and Android TV apps use their own ad integrations.
+
+The authenticated gallery settings and the per-tape policy are documented in [the Neon handoff](NEON-HANDOFF.md).

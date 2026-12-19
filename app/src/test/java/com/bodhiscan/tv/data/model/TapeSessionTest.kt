@@ -9,6 +9,12 @@ class TapeSessionTest {
     private val events = mutableListOf<Pair<String, Long>>()
     private val session = TapeSession(VideoItem(id = 1), 13_000, { saved.add(it) }, { e, pos -> events.add(e to pos) })
 
+    @Test fun datesInsideTitlesAreNotTapeNumbers() {
+        assertEquals("4", VideoItem(title = "Family Vacation 1994").getTapeNumber(4))
+        assertEquals("02", VideoItem(title = "02 - Family Vacation 1994").getTapeNumber(4))
+        assertEquals("17", VideoItem(title = "Christmas · Tape #17").getTapeNumber(4))
+    }
+
     @Test fun pendingPlaybackAndPausedRetriesDoNotCountPlaysOrClearProgress() {
         session.checkpoint(0, 90_000)
         assertEquals(13_000L, session.positionMs)

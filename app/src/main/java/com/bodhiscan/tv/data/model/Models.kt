@@ -37,45 +37,14 @@ data class VideoItem(
     val chapters: List<VideoChapter> = emptyList(),
     val thumbnailUrl: String? = null
 ) {
-    /**
-     * Extracts tape number faithfully matching the original Roku BrightScript logic:
-     * e.g., "Tape 4: High School Graduation" -> "4"
-     * or leading digits -> "1", or fallbackIndex
-     */
-    fun getTapeNumber(fallbackIndex: Int): String {
-        if (title.isBlank()) return fallbackIndex.toString()
-        val titleLower = title.lowercase()
-        val tapePos = titleLower.indexOf("tape")
-        if (tapePos >= 0) {
-            val remStr = titleLower.substring(tapePos + 4)
-            val numBuilder = StringBuilder()
-            var foundDigit = false
-            for (ch in remStr) {
-                if (ch.isDigit()) {
-                    numBuilder.append(ch)
-                    foundDigit = true
-                } else if (foundDigit) {
-                    break
-                }
-            }
-            if (numBuilder.isNotEmpty()) {
-                return numBuilder.toString()
-            }
-        }
+    // A year in "Family Vacation 1994" isn't the tape number.
+    fun getTapeNumber(fallbackIndex: Int): String =
+        tapeLabel.find(title)?.groupValues?.get(1)
+            ?: leadingDigits.find(title)?.groupValues?.get(1)
+            ?: fallbackIndex.toString()
 
-        // Check if title starts with digits
-        val leadingDigits = StringBuilder()
-        for (ch in title.trim()) {
-            if (ch.isDigit()) {
-                leadingDigits.append(ch)
-            } else if (leadingDigits.isNotEmpty()) {
-                break
-            }
-        }
-        if (leadingDigits.isNotEmpty()) {
-            return leadingDigits.toString()
-        }
-
-        return fallbackIndex.toString()
+    private companion object {
+        val tapeLabel = Regex("""\btape[\s#:_-]*(\d+)""", RegexOption.IGNORE_CASE)
+        val leadingDigits = Regex("""^\s*(\d+)""")
     }
 }

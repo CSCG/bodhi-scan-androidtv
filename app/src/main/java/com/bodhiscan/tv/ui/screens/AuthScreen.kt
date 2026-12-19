@@ -22,10 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,7 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -342,7 +339,7 @@ private fun PinPadKey(
     Box(
         modifier = Modifier
             .size(width = 90.dp, height = 44.dp)
-            .scale(scale)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(8.dp))
             .background(bgColor)
             .border(
@@ -356,17 +353,9 @@ private fun PinPadKey(
         contentAlignment = Alignment.Center
     ) {
         when (label) {
-            "DEL" -> {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Backspace,
-                    contentDescription = stringResource(R.string.button_backspace),
-                    tint = if (isFocused) BodhiCyan else BodhiTextLightGrey,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            "CLR" -> {
+            "DEL", "CLR" -> {
                 Text(
-                    text = stringResource(R.string.button_clear),
+                    text = stringResource(if (label == "DEL") R.string.button_backspace else R.string.button_clear),
                     color = if (isFocused) BodhiCyan else BodhiTextLightGrey,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold

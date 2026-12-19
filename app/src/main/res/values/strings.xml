@@ -12,7 +12,7 @@
     <string name="default_video_description">Press OK on your remote to watch this digitized recording.</string>
     <string name="tape_header">TAPE</string>
     <string name="button_clear">Clear</string>
-    <string name="button_backspace">⌫</string>
+    <string name="button_backspace">Delete</string>
     <string name="action_back_to_pin">Change Access Code</string>
     <string name="player_rewind_10">Rewind 10 seconds</string>
     <string name="player_forward_10">Forward 10 seconds</string>

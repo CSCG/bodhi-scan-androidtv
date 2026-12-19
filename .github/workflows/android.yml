@@ -19,6 +19,22 @@ jobs:
         with:
           gradle-version: '9.3.1'
       - run: gradle --no-daemon --max-workers=2 testDebugUnitTest assembleDebug lintDebug
+      - name: Verify the test install and report results
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$build_tools/apksigner" verify --verbose "$apk"
+          "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep "^package: name='com.bodhiscan.tv'" "$RUNNER_TEMP/badging"
+          "$build_tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$RUNNER_TEMP/manifest"
+          grep "android.intent.category.LEANBACK_LAUNCHER" "$RUNNER_TEMP/manifest"
+          sha256sum "$apk"
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          suites = [ET.parse(path).getroot() for path in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')]
+          assert suites
+          print("Unit test totals", {k: sum(int(s.get(k, 0)) for s in suites) for k in ('tests', 'failures', 'errors', 'skipped')})
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: bodhiscan-androidtv-debug

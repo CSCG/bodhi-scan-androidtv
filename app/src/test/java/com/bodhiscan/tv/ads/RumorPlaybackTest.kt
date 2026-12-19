@@ -48,4 +48,32 @@ class RumorPlaybackTest {
         failAds(playback)
         assertNull(view.player)
     }
+
+    @Test fun homeOnlyResumesAnActiveTapeAndNeverStartsAHiddenPlayer() {
+        val context = RuntimeEnvironment.getApplication()
+        val view = PlayerView(context)
+        val playback = RumorPlayback(context, view, "asset:///tv-check.mp4", null, "test",
+            {}, {}, initiallyStarted = false)
+        try {
+            val player = playback.player
+            assertFalse(player.playWhenReady)
+            playback.start()
+            assertTrue(player.playWhenReady)
+            assertEquals(10000L, player.seekForwardIncrement)
+            assertEquals(10000L, player.seekBackIncrement)
+            playback.stop()
+            playback.stop()
+            failAds(playback)
+            assertFalse(player.playWhenReady)
+            playback.start()
+            assertTrue(player.playWhenReady)
+            player.pause()
+            playback.stop()
+            playback.start()
+            assertFalse(player.playWhenReady)
+        } finally { playback.release(view) }
+        playback.start()
+        assertFalse(view.keepScreenOn)
+        assertNull(view.player)
+    }
 }

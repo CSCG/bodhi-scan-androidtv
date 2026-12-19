@@ -1,19 +1,22 @@
-# BodhiScan Android TV App
+# BodhiScan for Android TV
 
-A 10-foot Android TV application for **BodhiScan Digitization Services**, ported 1:1 from the original Roku SceneGraph application into Kotlin and Jetpack Compose.
+Watch digitized family tapes with a TV remote. Version **1.5.0** (code 4) supports Android TV and Google TV on Android 7.0 or later.
 
-## Features
+**[Install and test on your TV](docs/INSTALL-TV.md)** · [Latest main builds](https://github.com/CSCG/bodhi-scan-androidtv/actions/workflows/android.yml?query=branch%3Amain) · [Neon handoff](docs/NEON-HANDOFF.md)
 
-- **Leanback & 10-Foot TV Experience**: Built specifically for Android TV remote control navigation with seamless D-Pad focus handling, smooth focus animations, and hardware remote numeric key input.
-- **Dynamic Server Announcements**: Fetches live server announcements (`https://streaming.bodhiscan.com/api/config.php`) with offline fallback defaults.
-- **Secure 6-Digit PIN Authentication**: Direct keypad or remote-driven 6-digit access code validation with BodhiScan servers (`https://streaming.bodhiscan.com/api/auth.php`).
-- **Cassette Tape Collection View**:
-  - Replicates the custom cassette tape card design (`TapeGridItem`), featuring decorative cassette reels, top cyan accent line, "TAPE" label, giant tape number extracted from title, and subtitle.
-  - Focused detail banner at the top displaying title and description of currently highlighted tape.
-- **High-Definition Video Playback**: Fullscreen video player with D-Pad controls (Play/Pause, Rewind 10s, Forward 10s, scrub/progress bar, timestamps), error recovery, and automatic return to the tape grid.
-- **Sentry Error Logging**: Equivalent Sentry telemetry reporting ported directly to capture API/parser issues.
-- **Bodhi Industries Branding**: Preserves original branding footer logos and signature cyan (`#00A8FF`) on dark obsidian (`#0F1115`) visual identity.
+Choose the **bodhiscan-androidtv-debug** artifact from a successful main build. The app uses debug signing for internal testing. Older copies of the repository contained a legacy APK at the root.
 
-## Rumor advertising
+## Try it with your remote
 
-Optional gallery sponsorships and video ad breaks are integrated with Rumor. Ads remain disabled until public placement settings are configured in the shared backend. See [configuration, build and TV validation](docs/RUMOR.md). CI produces the current debug APK; the APK at the repository root is a legacy build.
+- **Demo Archive** opens a bundled picture and sound test. Tape 1 starts immediately. Tape 2 has three chapter markers. Both play the same offline signal, with no login, ad requests or viewing events.
+- **Sign in** with a six-digit streaming PIN. The on-screen keypad and remote number keys both work. Back cancels a pending login. Back from the collection clears that login.
+- **Browse** with the D-pad. The focused tape shows details and a preview when available. OK plays the tape or opens its resume, restart and chapter options. Opening the options alone does not count as a tape play.
+- **Watch** with Media3 playback controls, 10-second skips and a retry option. Back returns focus to the same cassette. Playback pauses on Home and preserves a manual pause. Progress stays local to this TV. Chapters and thumbnails depend on the streaming server's metadata.
+
+## Integration and development
+
+The app uses the existing BodhiScan streaming API, signed HTTPS video URLs, and optional [Rumor sponsorships and video breaks](docs/RUMOR.md). Playback reporting goes to BodhiScan. Rumor receives public placement settings and a random viewing session. No credentials belong in this repository.
+
+Use Java 21, Gradle 9.3.1 and Android SDK and build tools 36. Run `gradle --no-daemon --max-workers=2 testDebugUnitTest assembleDebug lintDebug`. The APK is in `app/build/outputs/apk/debug/`. For a stable local testing key, reuse the same local debug keystore. Keep keystores out of Git. To regenerate the optional offline fixture, run `tools/make-tv-check.sh` on Linux with FFmpeg, libx264 and DejaVu fonts.
+
+CI exercises the API contract, D-pad navigation, lifecycle, progress and ad recovery. Before wider distribution, verify physical TV playback, signed Bunny links, real IMA breaks and release signing.

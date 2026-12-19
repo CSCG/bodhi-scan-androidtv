@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -13,22 +14,28 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ima.ImaAdsLoader
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import com.bodhiscan.tv.data.model.TapeSession
 import java.util.UUID
 
-/** IMA owns VAST measurement. The watchdog resumes content on loading/playback failure. */
+/** IMA owns VAST measurement. The streaming service sees only content events. */
 @UnstableApi
 class RumorPlayback(
     context: Context,
-    view: PlayerView,
+    private val view: PlayerView,
     private val contentUrl: String,
     config: RumorConfig?,
     session: String,
     private val onFinished: () -> Unit,
-    private val onContentError: () -> Unit
+    private val onContentError: () -> Unit,
+    private val tape: TapeSession? = null,
+    initiallyStarted: Boolean = true
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private var released = false
     private var fallback = false
+    private var failed = false
+    private var foreground = initiallyStarted
+    private var resumeOnStart = true
     private var contentPosition = 0L
     private var sawContent = false
     private var lastProgress = SystemClock.elapsedRealtime()
@@ -40,30 +47,83 @@ class RumorPlayback(
     private val factory = DefaultMediaSourceFactory(context).also {
         if (loader != null) it.setLocalAdInsertionComponents({ loader }, view)
     }
-    val player: ExoPlayer = ExoPlayer.Builder(context).setMediaSourceFactory(factory).build()
+    val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setMediaSourceFactory(factory)
+        .setAudioAttributes(AudioAttributes.DEFAULT, true)
+        .setHandleAudioBecomingNoisy(true)
+        .setSeekBackIncrementMs(10_000)
+        .setSeekForwardIncrementMs(10_000)
+        .build()
+
     private val listener = object : Player.Listener {
-        override fun onPlaybackStateChanged(state: Int) {
-            if (!released && state == Player.STATE_ENDED && !player.isPlayingAd) onFinished()
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (released) return
+            view.keepScreenOn = player.isPlaying
+            if (player.playbackState == Player.STATE_ENDED && !player.isPlayingAd) {
+                tape?.complete(player.contentPosition)
+                onFinished()
+                return
+            }
+            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
+                events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
+                events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) {
+                handler.removeCallbacks(monitor)
+                if (player.playWhenReady && !failed && foreground) monitor.run() else checkpoint()
+            }
         }
+
         override fun onPlayerError(error: PlaybackException) {
-            if (!fallback && tag != null && (!sawContent || player.isPlayingAd)) resumeWithoutAds()
-            else onContentError()
+            if (released || failed) return
+            if (!fallback && tag != null && (!sawContent || player.isPlayingAd)) {
+                resumeWithoutAds()
+            } else {
+                failed = true
+                handler.removeCallbacks(monitor)
+                checkpoint()
+                tape?.error()
+                onContentError()
+            }
         }
     }
-    private val watchdog = object : Runnable {
+
+    private fun checkpoint() {
+        if (sawContent && !player.isPlayingAd) {
+            tape?.checkpoint(player.contentPosition, player.contentDuration)
+        }
+    }
+
+    private val monitor = object : Runnable {
         override fun run() {
-            if (released) return
+            if (released || failed || !foreground || !player.playWhenReady) return
             val now = SystemClock.elapsedRealtime()
             val ad = player.isPlayingAd
             val position = player.currentPosition
-            if (position != lastPosition || ad != lastWasAd || !player.playWhenReady) lastProgress = now
-            if (!ad && player.isPlaying) { contentPosition = player.contentPosition; sawContent = true }
-            if (!fallback && tag != null && player.playWhenReady &&
-                ((ad && now-lastProgress > 8000) || (!sawContent && now-lastProgress > 12000))) resumeWithoutAds()
-            lastPosition = position; lastWasAd = ad
-            handler.postDelayed(this, 500)
+            if (position != lastPosition || ad != lastWasAd) lastProgress = now
+            if (!ad && player.isPlaying) {
+                // Start ads at zero. Seek only after the first actual content starts,
+                // so a saved position or chapter cannot skip a scheduled pre-roll.
+                if (!sawContent) {
+                    sawContent = true
+                    val start = tape?.positionMs ?: 0L
+                    if (start > 0 && (player.contentDuration <= 0 || start < player.contentDuration)) {
+                        player.seekTo(start)
+                    }
+                }
+                contentPosition = player.contentPosition
+                tape?.playing(contentPosition, player.contentDuration, now)
+            }
+            val watchAds = !fallback && tag != null
+            if (watchAds && ((ad && now - lastProgress > 8000) || (!sawContent && now - lastProgress > 12000))) {
+                resumeWithoutAds()
+            }
+            lastPosition = position
+            lastWasAd = ad
+            // Poll quickly only while waiting for ads. Player events wake the
+            // watchdog immediately on the next break or pause.
+            handler.postDelayed(this, if (watchAds && (ad || !sawContent)) 500L else 5000L)
         }
     }
+
     init {
         view.player = player
         loader?.setPlayer(player)
@@ -71,23 +131,54 @@ class RumorPlayback(
         val builder = MediaItem.Builder().setUri(contentUrl)
         if (tag != null) builder.setAdsConfiguration(MediaItem.AdsConfiguration.Builder(Uri.parse(tag))
             .setAdsId(UUID.randomUUID().toString()).build())
-        player.setMediaItem(builder.build()); player.prepare(); player.playWhenReady = true
-        handler.post(watchdog)
+        player.setMediaItem(builder.build())
+        player.prepare()
+        player.playWhenReady = foreground
     }
+
+    fun stop() {
+        if (released || !foreground) return
+        foreground = false
+        resumeOnStart = player.playWhenReady && !failed
+        handler.removeCallbacks(monitor)
+        checkpoint()
+        player.pause()
+    }
+
+    fun start() {
+        if (released || foreground) return
+        foreground = true
+        if (resumeOnStart && !failed) player.play()
+    }
+
+    fun retry() {
+        if (released || !failed || !foreground) return
+        failed = false
+        lastProgress = SystemClock.elapsedRealtime()
+        player.prepare()
+        player.play()
+    }
+
     private fun resumeWithoutAds() {
-        if (released || fallback) return
-        // IMA can report an error after ON_STOP or a user pause. Preserve that intent,
-        // and prefer the current content position over the watchdog's last sample.
-        val shouldPlay = player.playWhenReady
+        if (released || fallback || failed) return
+        val shouldPlay = foreground && player.playWhenReady
         val resumeAt = player.contentPosition.takeIf { it >= 0 } ?: contentPosition
         fallback = true
         player.setMediaItem(MediaItem.fromUri(contentUrl), resumeAt)
-        player.prepare(); player.playWhenReady = shouldPlay
+        player.prepare()
+        player.playWhenReady = shouldPlay
     }
+
     fun release(view: PlayerView?) {
         if (released) return
-        released = true; handler.removeCallbacksAndMessages(null)
-        view?.player = null; loader?.setPlayer(null)
-        player.removeListener(listener); player.release(); loader?.release()
+        checkpoint()
+        released = true
+        handler.removeCallbacksAndMessages(null)
+        view?.keepScreenOn = false
+        view?.player = null
+        loader?.setPlayer(null)
+        player.removeListener(listener)
+        player.release()
+        loader?.release()
     }
 }

@@ -5,7 +5,20 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import kotlinx.coroutines.delay
+import com.bodhiscan.tv.data.model.TapeSession
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -65,12 +77,23 @@ import com.bodhiscan.tv.ui.theme.BodhiTextWhite
 fun TapeSelectionScreen(
     state: UiState,
     onVideoFocused: (Int) -> Unit,
-    onVideoSelected: (VideoItem) -> Unit,
+    onVideoSelected: (VideoItem, Long) -> Unit,
     onBackToAuth: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val currentFocusedVideo = state.videos.getOrNull(state.focusedIndex)
         ?: state.videos.firstOrNull()
+
+    val initial = remember { state.focusedIndex }
+    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = initial)
+    var restoreFocus by remember { mutableStateOf(true) }
+    var choosing by remember { mutableStateOf<VideoItem?>(null) }
+    choosing?.let { video ->
+        TapeOptions(video, state.positions[video.id] ?: 0, onDismiss = { choosing = null }) { position ->
+            choosing = null
+            onVideoSelected(video, position)
+        }
+    }
 
     Box(
         modifier = modifier
@@ -111,40 +134,14 @@ fun TapeSelectionScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Focused Detail Banner
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(BodhiCardBg.copy(alpha = 0.5f))
-                        .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .testTag("focused_detail_banner")
-                ) {
-                    Text(
-                        text = currentFocusedVideo?.title.orEmpty().ifBlank { "Select a digitized tape to watch" },
-                        color = BodhiTextWhite,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("focused_title")
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = currentFocusedVideo?.description?.ifBlank { null }
-                            ?: stringResource(R.string.default_video_description),
-                        color = BodhiTextDarkGrey,
-                        fontSize = 13.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("focused_description")
-                    )
+                currentFocusedVideo?.let { video ->
+                    FocusedTape(video, state.positions[video.id] ?: 0)
                 }
             }
 
             // Middle Section: Cassette Tape Grid
             LazyVerticalGrid(
+                state = grid,
                 columns = GridCells.Adaptive(minSize = 250.dp),
                 modifier = Modifier
                     .weight(1f)
@@ -159,9 +156,16 @@ fun TapeSelectionScreen(
                     CassetteTapeCard(
                         video = video,
                         index = index + 1,
-                        isSelected = index == state.focusedIndex,
-                        onFocused = { onVideoFocused(index) },
-                        onSelected = { onVideoSelected(video) }
+                        requestFocus = restoreFocus && index == initial,
+                        onFocused = {
+                            restoreFocus = false
+                            onVideoFocused(index)
+                        },
+                        onSelected = {
+                            if (video.chapters.isNotEmpty() || (state.positions[video.id] ?: 0L) > 0L) {
+                                choosing = video
+                            } else onVideoSelected(video, 0L)
+                        }
                     )
                 }
             }
@@ -189,20 +193,18 @@ fun TapeSelectionScreen(
 private fun CassetteTapeCard(
     video: VideoItem,
     index: Int,
-    isSelected: Boolean,
+    requestFocus: Boolean,
     onFocused: () -> Unit,
     onSelected: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
-    LaunchedEffect(isFocused) {
-        if (isFocused) {
-            onFocused()
-        }
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(requestFocus) {
+        if (requestFocus) requester.requestFocus()
     }
-
-    val tapeNumber = video.getTapeNumber(index)
+    val tapeNumber = remember(video.title, index) { video.getTapeNumber(index) }
 
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.05f else 1.0f,
@@ -218,7 +220,7 @@ private fun CassetteTapeCard(
         modifier = Modifier
             .fillMaxWidth()
             .height(170.dp)
-            .scale(scale)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .shadow(if (isFocused) 12.dp else 2.dp, RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp))
             .background(BodhiCardBg)
@@ -227,8 +229,9 @@ private fun CassetteTapeCard(
                 color = if (isFocused) BodhiCyan else Color(0xFF222B3B),
                 shape = RoundedCornerShape(10.dp)
             )
-            .focusable(interactionSource = interactionSource)
-            .clickable { onSelected() }
+            .focusRequester(requester)
+            .onFocusChanged { if (it.isFocused) onFocused() }
+            .clickable(interactionSource, indication = null, onClick = onSelected)
             .testTag("tape_card_$index")
     ) {
         // Inner Container
@@ -359,8 +362,7 @@ private fun BackToPinButton(
                 color = if (isFocused) BodhiCyan else Color(0xFF334155),
                 shape = RoundedCornerShape(6.dp)
             )
-            .focusable(interactionSource = interactionSource)
-            .clickable { onClick() }
+            .clickable(interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("back_to_pin_button"),
         verticalAlignment = Alignment.CenterVertically
@@ -378,5 +380,52 @@ private fun BackToPinButton(
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium
         )
+    }
+}
+
+@Composable
+private fun FocusedTape(video: VideoItem, position: Long) {
+    val details = buildList {
+        if (position == TapeSession.WATCHED) add("Watched")
+        if (position > 0) add("Resume at " + tapeTime(position))
+        if (video.chapters.isNotEmpty()) add("${video.chapters.size} chapters")
+        if (!video.description.isNullOrBlank()) add(video.description)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .background(BodhiCardBg.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+            .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(8.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag("focused_detail_banner"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                video.title.ifBlank { "Digitized tape" }, color = BodhiTextWhite,
+                fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("focused_title")
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                details.joinToString("   ·   ").ifBlank { stringResource(R.string.default_video_description) },
+                color = BodhiTextGrey, fontSize = 13.sp, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("focused_description")
+            )
+        }
+        // Rapid D-pad passes should not fetch an image for each tape or leave
+        // the previous family's thumbnail on disk.
+        video.thumbnailUrl?.let { url ->
+            key(url) {
+                val context = LocalContext.current
+                var image by remember { mutableStateOf<ImageRequest?>(null) }
+                LaunchedEffect(url) {
+                    delay(220)
+                    image = ImageRequest.Builder(context).data(url).size(240, 135)
+                        .diskCachePolicy(CachePolicy.DISABLED)
+                        .memoryCachePolicy(CachePolicy.DISABLED).build()
+                }
+                AsyncImage(image, contentDescription = null, modifier = Modifier.size(100.dp, 56.dp))
+            }
+        }
     }
 }

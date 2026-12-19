@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.bodhiscan.tv.data.WatchHistory
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,7 +28,9 @@ import com.bodhiscan.tv.ui.theme.BodhiScanTheme
 
 class MainActivity : ComponentActivity() {
 
-    private val viewModel: MainViewModel by viewModels()
+    private val viewModel: MainViewModel by viewModels {
+        viewModelFactory { initializer { MainViewModel(history = WatchHistory(application)) } }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,67 +47,27 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        val currentScreen = viewModel.uiState.value.currentScreen
-
-        // Hardware numeric keypad & remote number keys support
-        if (currentScreen == AppScreen.AUTH) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> {
-                    viewModel.onDigitEntered('0')
-                    return true
-                }
-                KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> {
-                    viewModel.onDigitEntered('1')
-                    return true
-                }
-                KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> {
-                    viewModel.onDigitEntered('2')
-                    return true
-                }
-                KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> {
-                    viewModel.onDigitEntered('3')
-                    return true
-                }
-                KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_NUMPAD_4 -> {
-                    viewModel.onDigitEntered('4')
-                    return true
-                }
-                KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_NUMPAD_5 -> {
-                    viewModel.onDigitEntered('5')
-                    return true
-                }
-                KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_NUMPAD_6 -> {
-                    viewModel.onDigitEntered('6')
-                    return true
-                }
-                KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_NUMPAD_7 -> {
-                    viewModel.onDigitEntered('7')
-                    return true
-                }
-                KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_NUMPAD_8 -> {
-                    viewModel.onDigitEntered('8')
-                    return true
-                }
-                KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_NUMPAD_9 -> {
-                    viewModel.onDigitEntered('9')
-                    return true
-                }
-                KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_CLEAR -> {
-                    viewModel.onDeleteDigit()
-                    return true
-                }
+        if (viewModel.uiState.value.currentScreen == AppScreen.AUTH) {
+            val digit = when (keyCode) {
+                in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_0
+                in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> keyCode - KeyEvent.KEYCODE_NUMPAD_0
+                KeyEvent.KEYCODE_DEL -> { viewModel.onDeleteDigit(); return true }
+                KeyEvent.KEYCODE_CLEAR -> { viewModel.onClearDigits(); return true }
+                else -> return super.onKeyDown(keyCode, event)
             }
+            if (event?.repeatCount == 0) viewModel.onDigitEntered('0' + digit)
+            return true
         }
-
         return super.onKeyDown(keyCode, event)
     }
 }
 
 @Composable
 fun BodhiScanApp(viewModel: MainViewModel) {
-    val state by viewModel.uiState.collectAsState()
-    BackHandler(enabled = state.currentScreen == AppScreen.SELECTION) { viewModel.onBackToAuth() }
-
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    BackHandler(enabled = state.currentScreen == AppScreen.SELECTION || state.isLoading) {
+        viewModel.onBackToAuth()
+    }
     when (state.currentScreen) {
         AppScreen.AUTH -> {
             AuthScreen(
@@ -125,19 +90,12 @@ fun BodhiScanApp(viewModel: MainViewModel) {
             if (state.loadingPlayback) {
                 BackHandler { viewModel.onPlayerDismissed() }
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            } else state.selectedVideo?.let { video ->
+            } else state.playback?.let { session ->
                 VideoPlayerScreen(
-                    video = video,
-                    ads = state.ads,
+                    session = session,
+                    ads = state.playbackAds,
                     adSession = state.adSession,
                     onDismiss = viewModel::onPlayerDismissed
-                )
-            } ?: run {
-                TapeSelectionScreen(
-                    state = state,
-                    onVideoFocused = viewModel::onVideoFocused,
-                    onVideoSelected = viewModel::onVideoSelected,
-                    onBackToAuth = viewModel::onBackToAuth
                 )
             }
         }

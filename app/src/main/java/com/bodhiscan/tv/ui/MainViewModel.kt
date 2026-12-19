@@ -2,20 +2,23 @@ package com.bodhiscan.tv.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bodhiscan.tv.ads.RumorConfig
+import com.bodhiscan.tv.data.WatchHistory
+import com.bodhiscan.tv.data.model.TapeSession
+import com.bodhiscan.tv.data.model.VideoChapter
 import com.bodhiscan.tv.data.model.VideoItem
 import com.bodhiscan.tv.data.network.BodhiScanApiService
+import com.bodhiscan.tv.data.network.StreamingApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.UUID
 
-enum class AppScreen {
-    AUTH,
-    SELECTION,
-    PLAYER
-}
+enum class AppScreen { AUTH, SELECTION, PLAYER }
 
 data class UiState(
     val currentScreen: AppScreen = AppScreen.AUTH,
@@ -26,196 +29,152 @@ data class UiState(
     val statusError: String? = null,
     val collectionTitle: String = "",
     val videos: List<VideoItem> = emptyList(),
+    val positions: Map<Int, Long> = emptyMap(),
     val focusedIndex: Int = 0,
-    val selectedVideo: VideoItem? = null,
-    val ads: com.bodhiscan.tv.ads.RumorConfig? = null,
+    val playback: TapeSession? = null,
+    val ads: RumorConfig? = null,
+    val playbackAds: RumorConfig? = null,
     val loadingPlayback: Boolean = false,
-    val adSession: String = java.util.UUID.randomUUID().toString()
+    val adSession: String = UUID.randomUUID().toString()
 )
 
 class MainViewModel(
-    private val apiService: BodhiScanApiService = BodhiScanApiService()
+    private val apiService: StreamingApi = BodhiScanApiService(),
+    private val history: WatchHistory? = null
 ) : ViewModel() {
-
     private var eventToken: String? = null
+    private var loginJob: Job? = null
     private var policyJob: Job? = null
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
     init {
-        loadConfig()
-    }
-
-    private fun loadConfig() {
         viewModelScope.launch {
             val config = apiService.fetchConfig()
             _uiState.update { state ->
                 state.copy(
-                    announcementHeadline = config.headline
-                        ?: state.announcementHeadline,
-                    announcementMessage = config.message
-                        ?: config.announcement
-                        ?: state.announcementMessage
+                    announcementHeadline = config.headline ?: state.announcementHeadline,
+                    announcementMessage = config.message ?: config.announcement ?: state.announcementMessage
                 )
             }
         }
     }
 
     fun onDigitEntered(digit: Char) {
-        val currentPin = _uiState.value.pin
-        if (currentPin.length < 6 && digit.isDigit()) {
-            val newPin = currentPin + digit
-            _uiState.update { it.copy(pin = newPin, statusError = null) }
-            if (newPin.length == 6) {
-                submitPin(newPin)
-            }
-        }
+        val state = _uiState.value
+        if (state.currentScreen != AppScreen.AUTH || state.isLoading ||
+            state.pin.length >= 6 || digit !in '0'..'9') return
+        val pin = state.pin + digit
+        _uiState.update { it.copy(pin = pin, statusError = null, isLoading = pin.length == 6) }
+        if (pin.length == 6) submitPin(pin)
     }
 
-    fun onDeleteDigit() {
-        val currentPin = _uiState.value.pin
-        if (currentPin.isNotEmpty()) {
-            _uiState.update {
-                it.copy(
-                    pin = currentPin.dropLast(1),
-                    statusError = null
-                )
-            }
-        }
-    }
+    fun onDeleteDigit() = editPin { it.dropLast(1) }
+    fun onClearDigits() = editPin { "" }
 
-    fun onClearDigits() {
+    private fun editPin(edit: (String) -> String) {
         _uiState.update {
-            it.copy(
-                pin = "",
-                statusError = null
-            )
+            if (it.currentScreen != AppScreen.AUTH || it.isLoading) it
+            else it.copy(pin = edit(it.pin), statusError = null)
         }
     }
 
-    fun submitPin(pinToSubmit: String = _uiState.value.pin) {
-        if (pinToSubmit.length < 6) return
-
-        _uiState.update { it.copy(isLoading = true, statusError = null) }
-
-        viewModelScope.launch {
-            val response = apiService.authenticate(pinToSubmit)
-            _uiState.update { it.copy(isLoading = false) }
-
-            if (response.success && !response.videos.isNullOrEmpty()) {
-                eventToken = response.eventToken
-                _uiState.update { state ->
-                    state.copy(
-                        currentScreen = AppScreen.SELECTION,
-                        collectionTitle = response.title ?: "Digitized Memories",
-                        videos = response.videos,
-                        ads = response.ads,
-                        adSession = java.util.UUID.randomUUID().toString(),
-                        focusedIndex = 0,
-                        selectedVideo = null
-                    )
-                }
-            } else {
-                // If demo passcode "000000" or special preview is entered, provide sample tapes
-                if (pinToSubmit == "000000") {
-                    loadDemoCollection()
-                } else {
-                    val errorMsg = response.message
-                        ?: "No digitized memories found for this code."
-                    _uiState.update { state ->
-                        state.copy(
-                            statusError = errorMsg,
-                            pin = ""
-                        )
-                    }
-                }
+    private fun submitPin(pin: String) {
+        loginJob = viewModelScope.launch {
+            val response = apiService.authenticate(pin)
+            if (!isActive) return@launch
+            val videos = response.videos.orEmpty()
+            if (!response.success || videos.isEmpty()) {
+                _uiState.update { it.copy(
+                    isLoading = false, pin = "",
+                    statusError = response.message ?: "No digitized memories found for this code."
+                ) }
+                return@launch
             }
+            val positions = history?.load(videos.map { it.id }).orEmpty()
+            if (!isActive) return@launch
+            eventToken = response.eventToken
+            _uiState.update { it.copy(
+                currentScreen = AppScreen.SELECTION, isLoading = false, pin = "",
+                collectionTitle = response.title ?: "Digitized Memories",
+                videos = videos, positions = positions, ads = response.ads,
+                adSession = UUID.randomUUID().toString()
+            ) }
         }
     }
 
     fun loadDemoCollection() {
-        policyJob?.cancel()
+        if (_uiState.value.currentScreen != AppScreen.AUTH) return
+        loginJob?.cancel()
         eventToken = null
-        val sampleVideos = listOf(
-            VideoItem(
-                title = "Tape 1: Summer Vacation 1994",
-                description = "Family road trip to Yellowstone and mountain camping footage.",
-                videoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
-            ),
-            VideoItem(
-                title = "Tape 2: High School Graduation & Prom",
-                description = "Class of 1998 graduation ceremony and celebrations.",
-                videoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4"
-            ),
-            VideoItem(
-                title = "Tape 3: Christmas Morning 1991",
-                description = "Opening presents around the tree and family holiday brunch.",
-                videoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
-            ),
-            VideoItem(
-                title = "Tape 4: Little League Championship 1996",
-                description = "Championship finals game and trophy presentation banquet.",
-                videoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4"
-            )
+        val testTape = VideoItem(
+            id = -1, title = "Tape 1 · Picture and sound",
+            description = "Offline playback check. Listen for a soft tick each second. Press Back after 10 seconds to test Resume.",
+            videoUrl = "asset:///tv-check.mp4"
         )
-        _uiState.update { state ->
-            state.copy(
-                currentScreen = AppScreen.SELECTION,
-                collectionTitle = "The Miller Family Archive (1991 - 1998)",
-                videos = sampleVideos,
-                ads = null,
-                loadingPlayback = false,
-                focusedIndex = 0,
-                selectedVideo = null,
-                statusError = null
-            )
-        }
+        val chapterTape = testTape.copy(
+            id = -2, title = "Tape 2 · Chapter navigation",
+            description = "The same offline test with chapter markers. Choose a starting point with your remote.",
+            chapters = listOf(VideoChapter(0, "Start"), VideoChapter(20, "Midpoint check"), VideoChapter(40, "Final section"))
+        )
+        _uiState.update { it.copy(
+            currentScreen = AppScreen.SELECTION, isLoading = false, pin = "", statusError = null,
+            collectionTitle = "Demo Archive · Offline test", videos = listOf(testTape, chapterTape)
+        ) }
     }
 
     fun onVideoFocused(index: Int) {
-        if (index in _uiState.value.videos.indices) {
-            _uiState.update { it.copy(focusedIndex = index) }
-        }
+        if (index in _uiState.value.videos.indices) _uiState.update { it.copy(focusedIndex = index) }
     }
 
-    fun onVideoSelected(video: VideoItem) {
-        if (_uiState.value.currentScreen != AppScreen.SELECTION) return
-        val token = eventToken
-        val needsDecision = !token.isNullOrEmpty() && video.id > 0
-        _uiState.update {
-            it.copy(selectedVideo = video, currentScreen = AppScreen.PLAYER, loadingPlayback = needsDecision,
-                ads = if (needsDecision) it.ads else null)
-        }
-        if (needsDecision && token != null) {
+    fun onVideoSelected(video: VideoItem, startMs: Long) {
+        val state = _uiState.value
+        if (state.currentScreen != AppScreen.SELECTION) return
+        val index = state.videos.indexOf(video)
+        if (index < 0) return
+        val token = eventToken?.takeIf { it.isNotBlank() && video.id > 0 }
+        val session = TapeSession(video, startMs,
+            save = { value ->
+                // A closing player may flush a checkpoint after Back. Never update a new login.
+                if (video.id != 0 && _uiState.value.adSession == state.adSession &&
+                    _uiState.value.positions[video.id] != value) {
+                    history?.save(video.id, value)
+                    _uiState.update { it.copy(positions = it.positions + (video.id to value)) }
+                }
+            },
+            send = { event, position ->
+                if (token != null) apiService.sendEvent(token, video.id, event, position)
+            }
+        )
+        _uiState.update { it.copy(
+            playback = session, focusedIndex = index, currentScreen = AppScreen.PLAYER,
+            loadingPlayback = token != null, playbackAds = null
+        ) }
+        if (token != null) {
             policyJob = viewModelScope.launch {
-                val ads = apiService.playbackAds(token, video.id)
-                _uiState.update { it.copy(ads = ads, loadingPlayback = false) }
+                val decision = apiService.playbackAds(token, video.id)
+                if (!isActive || _uiState.value.playback !== session) return@launch
+                _uiState.update { it.copy(
+                    ads = decision ?: it.ads, playbackAds = decision, loadingPlayback = false
+                ) }
             }
         }
     }
 
     fun onPlayerDismissed() {
+        if (_uiState.value.currentScreen != AppScreen.PLAYER) return
         policyJob?.cancel()
-        _uiState.update {
-            it.copy(
-                selectedVideo = null,
-                currentScreen = AppScreen.SELECTION
-            )
-        }
+        _uiState.update { it.copy(
+            playback = null, playbackAds = null, loadingPlayback = false, currentScreen = AppScreen.SELECTION
+        ) }
     }
 
     fun onBackToAuth() {
+        loginJob?.cancel()
         policyJob?.cancel()
         eventToken = null
-        _uiState.update {
-            it.copy(
-                currentScreen = AppScreen.AUTH,
-                ads = null,
-                loadingPlayback = false,
-                pin = "",
-                statusError = null,
-                selectedVideo = null
-            )
-        }
+        _uiState.update { UiState(
+            announcementHeadline = it.announcementHeadline, announcementMessage = it.announcementMessage
+        ) }
     }
 }

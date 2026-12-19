@@ -5,7 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -89,6 +90,7 @@ fun AuthScreen(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 2.sp,
                         textAlign = TextAlign.Center,
+                        maxLines = 1,
                         modifier = Modifier.testTag("announcement_headline")
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -99,6 +101,7 @@ fun AuthScreen(
                         color = BodhiTextGrey,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
+                        maxLines = 2,
                         modifier = Modifier.testTag("announcement_message")
                     )
                 }
@@ -285,7 +288,7 @@ private fun PinPadGrid(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.testTag("pinpad_grid")
     ) {
-        keys.forEachIndexed { rowIndex, rowKeys ->
+        keys.forEach { rowKeys ->
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -316,6 +319,11 @@ private fun PinPadKey(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
+    val firstKey = remember { FocusRequester() }
+    LaunchedEffect(isEnabled) {
+        if (label == "1" && isEnabled) firstKey.requestFocus()
+    }
+
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.08f else 1.0f,
         label = "keyScale"
@@ -342,8 +350,8 @@ private fun PinPadKey(
                 color = borderColor,
                 shape = RoundedCornerShape(8.dp)
             )
-            .focusable(enabled = isEnabled, interactionSource = interactionSource)
-            .clickable(enabled = isEnabled) { onClick() }
+            .focusRequester(firstKey)
+            .clickable(interactionSource, indication = null, enabled = isEnabled, onClick = onClick)
             .testTag("pin_key_$label"),
         contentAlignment = Alignment.Center
     ) {
@@ -392,8 +400,7 @@ private fun DemoButton(
                 color = if (isFocused) BodhiCyan else Color(0xFF334155),
                 shape = RoundedCornerShape(6.dp)
             )
-            .focusable(interactionSource = interactionSource)
-            .clickable { onClick() }
+            .clickable(interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("demo_mode_button"),
         contentAlignment = Alignment.Center

@@ -24,8 +24,12 @@ object SentryLogger {
     private val gson by lazy { Gson() }
     private val scope = CoroutineScope(Dispatchers.IO)
 
-    fun logError(message: String, extraData: Map<String, Any?> = emptyMap()) {
-        Log.e(TAG, "Logging error to Sentry: $message | $extraData")
+    // Accept only fixed categories. Requests, exception strings and server bodies
+    // can contain access codes, share tokens or signed private tape URLs.
+    enum class Failure { CONFIG_FORMAT, AUTH_FORMAT, AUTH_NETWORK }
+
+    fun logError(failure: Failure) {
+        Log.e(TAG, failure.name)
         scope.launch {
             try {
                 val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
@@ -39,8 +43,7 @@ object SentryLogger {
                     "platform" to "android",
                     "level" to "error",
                     "logger" to "android_tv_app",
-                    "message" to mapOf("formatted" to message),
-                    "extra" to extraData
+                    "message" to mapOf("formatted" to failure.name)
                 )
 
                 val requestBody = gson.toJson(payload)
@@ -57,8 +60,8 @@ object SentryLogger {
                         Log.w(TAG, "Sentry response not successful: ${response.code}")
                     }
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to send error to Sentry: ${e.message}")
+            } catch (_: Exception) {
+                Log.w(TAG, "Failed to send error to Sentry")
             }
         }
     }

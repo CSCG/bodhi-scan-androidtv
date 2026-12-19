@@ -24,6 +24,8 @@ data class AuthResponse(
     val videos: List<VideoItem>? = null
 )
 
+data class VideoChapter(val seconds: Int, val title: String)
+
 data class VideoItem(
     @SerializedName("id") val id: Int = 0,
     @SerializedName("title")
@@ -31,7 +33,9 @@ data class VideoItem(
     @SerializedName("description")
     val description: String? = null,
     @SerializedName("video_url")
-    val videoUrl: String = ""
+    val videoUrl: String = "",
+    val chapters: List<VideoChapter> = emptyList(),
+    val thumbnailUrl: String? = null
 ) {
     /**
      * Extracts tape number faithfully matching the original Roku BrightScript logic:

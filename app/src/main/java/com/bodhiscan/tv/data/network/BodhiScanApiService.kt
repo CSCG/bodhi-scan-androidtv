@@ -1,122 +1,110 @@
 package com.bodhiscan.tv.data.network
 
-import android.util.Log
+import com.bodhiscan.tv.ads.RumorConfig
 import com.bodhiscan.tv.data.model.AuthResponse
 import com.bodhiscan.tv.data.model.ConfigResponse
+import com.bodhiscan.tv.data.network.SentryLogger.Failure
 import com.google.gson.Gson
+import com.google.gson.JsonParseException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import com.bodhiscan.tv.ads.RumorConfig
-import java.util.UUID
+import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.net.URLEncoder
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+
+interface StreamingApi {
+    suspend fun fetchConfig(): ConfigResponse
+    suspend fun authenticate(code: String): AuthResponse
+    suspend fun playbackAds(token: String, videoId: Int): RumorConfig?
+    fun sendEvent(token: String, videoId: Int, event: String, positionSeconds: Long)
+}
 
 class BodhiScanApiService(
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build(),
-    private val gson: Gson = Gson()
-) {
-    companion object {
-        private const val TAG = "BodhiScanApi"
-        private const val BASE_CONFIG_URL = "https://streaming.bodhiscan.com/api/config.php"
-        private const val BASE_AUTH_URL = "https://streaming.bodhiscan.com/api/auth.php"
-    }
+    client: OkHttpClient = OkHttpClient(),
+    private val report: (Failure) -> Unit = SentryLogger::logError
+) : StreamingApi {
+    private val gson = Gson()
+    private val base = "https://streaming.bodhiscan.com/api/"
+    private val api = client.newBuilder().callTimeout(15, TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).build()
+    private val policy = api.newBuilder().callTimeout(1500, TimeUnit.MILLISECONDS).build()
+    private val events = api.newBuilder().callTimeout(3, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false).build()
+
+    private fun post(endpoint: String, body: Map<String, Any>) = Request.Builder().url(base + endpoint)
+        .post(gson.toJson(body + ("client" to "android")).toRequestBody("application/json".toMediaType()))
+        .build()
 
     private data class PlaybackDecision(val ads: RumorConfig?)
-    private val policyClient = client.newBuilder().callTimeout(1500, TimeUnit.MILLISECONDS).build()
 
-    suspend fun playbackAds(token: String, videoId: Int): RumorConfig? = withContext(Dispatchers.IO) {
-        val payload = mapOf("token" to token, "video_id" to videoId, "client" to "android",
-            "play_id" to UUID.randomUUID().toString())
-        val request = Request.Builder().url("https://streaming.bodhiscan.com/api/play_ads.php")
-            .post(gson.toJson(payload).toRequestBody("application/json".toMediaType())).build()
+    override suspend fun playbackAds(token: String, videoId: Int): RumorConfig? = withContext(Dispatchers.IO) {
+        val request = post("play_ads.php", mapOf(
+            "token" to token, "video_id" to videoId, "play_id" to UUID.randomUUID().toString()
+        ))
+        val body = policy.newCall(request).readBody() ?: return@withContext null
         try {
-            policyClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful) gson.fromJson(response.body?.string(), PlaybackDecision::class.java)?.ads else null
-            }
-        } catch (_: java.io.IOException) { null }
-          catch (_: com.google.gson.JsonParseException) { null }
+            gson.fromJson(body, PlaybackDecision::class.java)?.ads
+        } catch (_: JsonParseException) { null }
     }
 
-    suspend fun fetchConfig(): ConfigResponse = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(BASE_CONFIG_URL)
-            .get()
-            .build()
-
+    override suspend fun fetchConfig(): ConfigResponse = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(base + "config.php").build()
+        val body = api.newCall(request).readBody() ?: return@withContext ConfigResponse()
         try {
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string()
-                if (response.isSuccessful && !body.isNullOrBlank()) {
-                    try {
-                        gson.fromJson(body, ConfigResponse::class.java)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed to parse config JSON", e)
-                        SentryLogger.logError("Config JSON Parsing Failed", mapOf("raw_response" to body))
-                        fallbackConfig()
-                    }
-                } else {
-                    fallbackConfig()
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Config request failed", e)
-            fallbackConfig()
+            gson.fromJson(body, ConfigResponse::class.java) ?: ConfigResponse()
+        } catch (_: JsonParseException) {
+            report(Failure.CONFIG_FORMAT)
+            ConfigResponse()
         }
     }
 
-    suspend fun authenticate(code: String): AuthResponse = withContext(Dispatchers.IO) {
-        val encodedCode = URLEncoder.encode(code, "UTF-8")
-        val fullUrl = "$BASE_AUTH_URL?code=$encodedCode"
-
-        val request = Request.Builder()
-            .url(fullUrl)
-            .get()
-            .build()
-
+    override suspend fun authenticate(code: String): AuthResponse = withContext(Dispatchers.IO) {
+        val body = api.newCall(post("auth.php", mapOf("code" to code))).readBody()
+        if (body.isNullOrBlank()) {
+            report(Failure.AUTH_NETWORK)
+            return@withContext AuthResponse(message = "Unable to connect. Check your network and try again.")
+        }
         try {
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string()
-                if (response.isSuccessful && !body.isNullOrBlank()) {
-                    try {
-                        val authResp = gson.fromJson(body, AuthResponse::class.java)
-                        authResp
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed to parse auth JSON: $body", e)
-                        SentryLogger.logError("JSON Parsing Failed", mapOf("raw_response" to body))
-                        AuthResponse(
-                            success = false,
-                            message = "Invalid server response format."
-                        )
-                    }
-                } else {
-                    SentryLogger.logError("Network Transfer Failed", mapOf("url" to fullUrl, "code" to response.code))
-                    AuthResponse(
-                        success = false,
-                        message = "Unable to connect to BodhiScan servers."
-                    )
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Network exception during auth", e)
-            SentryLogger.logError("Network Transfer Failed", mapOf("url" to fullUrl, "exception" to (e.message ?: "Unknown")))
-            AuthResponse(
-                success = false,
-                message = "Unable to connect to BodhiScan servers."
-            )
+            gson.collection(body)
+        } catch (_: JsonParseException) {
+            report(Failure.AUTH_FORMAT)
+            AuthResponse(message = "Invalid server response. Please try again.")
         }
     }
 
-    private fun fallbackConfig(): ConfigResponse {
-        return ConfigResponse(
-            headline = "WELCOME TO BODHISCAN",
-            message = "Stream your high-definition digitized family memories."
-        )
+    // Events go only to the streaming API and never block or retry a tape start.
+    override fun sendEvent(token: String, videoId: Int, event: String, positionSeconds: Long) {
+        if (token.isBlank() || videoId <= 0) return
+        val request = post("event.php", mapOf(
+            "token" to token, "video_id" to videoId, "event" to event,
+            "position_s" to positionSeconds.coerceIn(0L, 86400L)
+        ))
+        events.newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = Unit
+            override fun onResponse(call: Call, response: Response) = response.close()
+        })
     }
+}
+
+/** Back, switching to Demo and clearing the view model also stop the HTTP call. */
+private suspend fun Call.readBody(): String? = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = continuation.resume(null)
+        override fun onResponse(call: Call, response: Response) {
+            val result = try {
+                response.use { if (it.isSuccessful) it.body?.string() else null }
+            } catch (_: IOException) { null }
+            continuation.resume(result)
+        }
+    })
 }

@@ -32,7 +32,7 @@ class RumorPlaybackTest {
             assertFalse("Late ad errors must not start background playback", playback.player.playWhenReady)
             assertEquals(42000L, playback.player.currentPosition)
             assertNull(playback.player.currentMediaItem?.localConfiguration?.adsConfiguration)
-        } finally { playback.release(view) }
+        } finally { playback.release() }
     }
 
     @Test fun foregroundAdFailurePreservesPlaybackIntentAndReleaseIsFinal() {
@@ -44,7 +44,7 @@ class RumorPlaybackTest {
             failAds(playback)
             assertTrue(playback.player.playWhenReady)
             assertEquals(12000L, playback.player.currentPosition)
-        } finally { playback.release(view) }
+        } finally { playback.release() }
         failAds(playback)
         assertNull(view.player)
     }
@@ -71,7 +71,7 @@ class RumorPlaybackTest {
             playback.stop()
             playback.start()
             assertFalse(player.playWhenReady)
-        } finally { playback.release(view) }
+        } finally { playback.release() }
         playback.start()
         assertFalse(view.keepScreenOn)
         assertNull(view.player)

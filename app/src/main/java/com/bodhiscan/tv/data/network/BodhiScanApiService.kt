@@ -29,16 +29,21 @@ interface StreamingApi {
 }
 
 class BodhiScanApiService(
-    client: OkHttpClient = OkHttpClient(),
-    private val report: (Failure) -> Unit = SentryLogger::logError
+    client: OkHttpClient? = null,
+    private val report: (Failure) -> Unit = { SentryLogger.logError(it) }
 ) : StreamingApi {
-    private val gson = Gson()
+    private val gson by lazy { Gson() }
     private val base = "https://streaming.bodhiscan.com/api/"
-    private val api = client.newBuilder().callTimeout(15, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).build()
-    private val policy = api.newBuilder().callTimeout(1500, TimeUnit.MILLISECONDS).build()
-    private val events = api.newBuilder().callTimeout(3, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(false).build()
+    // First use is on the IO dispatcher. Avoid loading the TLS provider while
+    // the activity is building the first frame of the keypad.
+    private val api by lazy {
+        (client?.newBuilder() ?: OkHttpClient.Builder()).callTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(false).followSslRedirects(false).build()
+    }
+    private val policy by lazy { api.newBuilder().callTimeout(1500, TimeUnit.MILLISECONDS).build() }
+    private val events by lazy {
+        api.newBuilder().callTimeout(3, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
+    }
 
     private fun post(endpoint: String, body: Map<String, Any>) = Request.Builder().url(base + endpoint)
         .post(gson.toJson(body + ("client" to "android")).toRequestBody("application/json".toMediaType()))

@@ -68,6 +68,8 @@ class RumorPlayback(
                 events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
                 events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) {
                 handler.removeCallbacks(monitor)
+                // A long pause or Home is not a stalled ad.
+                if (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) lastProgress = SystemClock.elapsedRealtime()
                 if (player.playWhenReady && !failed && foreground) monitor.run() else checkpoint()
             }
         }
@@ -169,13 +171,13 @@ class RumorPlayback(
         player.playWhenReady = shouldPlay
     }
 
-    fun release(view: PlayerView?) {
+    fun release() {
         if (released) return
         checkpoint()
         released = true
         handler.removeCallbacksAndMessages(null)
-        view?.keepScreenOn = false
-        view?.player = null
+        view.keepScreenOn = false
+        view.player = null
         loader?.setPlayer(null)
         player.removeListener(listener)
         player.release()

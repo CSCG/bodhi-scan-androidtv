@@ -97,7 +97,7 @@ fun VideoPlayerScreen(
             lifecycle.addObserver(observer)
             onDispose {
                 lifecycle.removeObserver(observer)
-                playback?.release(view)
+                playback?.release()
                 playback = null
                 view = null
             }

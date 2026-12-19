@@ -7,6 +7,10 @@ import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import com.bodhiscan.tv.ads.RumorConfig
+import java.util.UUID
 import okhttp3.Request
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -22,6 +26,22 @@ class BodhiScanApiService(
         private const val TAG = "BodhiScanApi"
         private const val BASE_CONFIG_URL = "https://streaming.bodhiscan.com/api/config.php"
         private const val BASE_AUTH_URL = "https://streaming.bodhiscan.com/api/auth.php"
+    }
+
+    private data class PlaybackDecision(val ads: RumorConfig?)
+    private val policyClient = client.newBuilder().callTimeout(1500, TimeUnit.MILLISECONDS).build()
+
+    suspend fun playbackAds(token: String, videoId: Int): RumorConfig? = withContext(Dispatchers.IO) {
+        val payload = mapOf("token" to token, "video_id" to videoId, "client" to "android",
+            "play_id" to UUID.randomUUID().toString())
+        val request = Request.Builder().url("https://streaming.bodhiscan.com/api/play_ads.php")
+            .post(gson.toJson(payload).toRequestBody("application/json".toMediaType())).build()
+        try {
+            policyClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) gson.fromJson(response.body?.string(), PlaybackDecision::class.java)?.ads else null
+            }
+        } catch (_: java.io.IOException) { null }
+          catch (_: com.google.gson.JsonParseException) { null }
     }
 
     suspend fun fetchConfig(): ConfigResponse = withContext(Dispatchers.IO) {

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 enum class AppScreen {
@@ -28,6 +29,7 @@ data class UiState(
     val focusedIndex: Int = 0,
     val selectedVideo: VideoItem? = null,
     val ads: com.bodhiscan.tv.ads.RumorConfig? = null,
+    val loadingPlayback: Boolean = false,
     val adSession: String = java.util.UUID.randomUUID().toString()
 )
 
@@ -35,6 +37,8 @@ class MainViewModel(
     private val apiService: BodhiScanApiService = BodhiScanApiService()
 ) : ViewModel() {
 
+    private var eventToken: String? = null
+    private var policyJob: Job? = null
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
@@ -47,7 +51,6 @@ class MainViewModel(
             val config = apiService.fetchConfig()
             _uiState.update { state ->
                 state.copy(
-                    ads = config.ads,
                     announcementHeadline = config.headline
                         ?: state.announcementHeadline,
                     announcementMessage = config.message
@@ -100,11 +103,14 @@ class MainViewModel(
             _uiState.update { it.copy(isLoading = false) }
 
             if (response.success && !response.videos.isNullOrEmpty()) {
+                eventToken = response.eventToken
                 _uiState.update { state ->
                     state.copy(
                         currentScreen = AppScreen.SELECTION,
                         collectionTitle = response.title ?: "Digitized Memories",
                         videos = response.videos,
+                        ads = response.ads,
+                        adSession = java.util.UUID.randomUUID().toString(),
                         focusedIndex = 0,
                         selectedVideo = null
                     )
@@ -128,6 +134,8 @@ class MainViewModel(
     }
 
     fun loadDemoCollection() {
+        policyJob?.cancel()
+        eventToken = null
         val sampleVideos = listOf(
             VideoItem(
                 title = "Tape 1: Summer Vacation 1994",
@@ -155,6 +163,8 @@ class MainViewModel(
                 currentScreen = AppScreen.SELECTION,
                 collectionTitle = "The Miller Family Archive (1991 - 1998)",
                 videos = sampleVideos,
+                ads = null,
+                loadingPlayback = false,
                 focusedIndex = 0,
                 selectedVideo = null,
                 statusError = null
@@ -169,15 +179,23 @@ class MainViewModel(
     }
 
     fun onVideoSelected(video: VideoItem) {
+        if (_uiState.value.currentScreen != AppScreen.SELECTION) return
+        val token = eventToken
+        val needsDecision = !token.isNullOrEmpty() && video.id > 0
         _uiState.update {
-            it.copy(
-                selectedVideo = video,
-                currentScreen = AppScreen.PLAYER
-            )
+            it.copy(selectedVideo = video, currentScreen = AppScreen.PLAYER, loadingPlayback = needsDecision,
+                ads = if (needsDecision) it.ads else null)
+        }
+        if (needsDecision && token != null) {
+            policyJob = viewModelScope.launch {
+                val ads = apiService.playbackAds(token, video.id)
+                _uiState.update { it.copy(ads = ads, loadingPlayback = false) }
+            }
         }
     }
 
     fun onPlayerDismissed() {
+        policyJob?.cancel()
         _uiState.update {
             it.copy(
                 selectedVideo = null,
@@ -187,9 +205,13 @@ class MainViewModel(
     }
 
     fun onBackToAuth() {
+        policyJob?.cancel()
+        eventToken = null
         _uiState.update {
             it.copy(
                 currentScreen = AppScreen.AUTH,
+                ads = null,
+                loadingPlayback = false,
                 pin = "",
                 statusError = null,
                 selectedVideo = null

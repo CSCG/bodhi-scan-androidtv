@@ -21,12 +21,17 @@ internal class PlaybackDiagnostics(
     private val player: ExoPlayer,
     private val view: PlayerView,
     private val remote: Boolean,
-    private val onSummary: (String) -> Unit
+    private val onSummary: (String) -> Unit,
+    private val report: (Failure, PlaybackStats) -> Unit = SentryLogger::record
 ) : AnalyticsListener {
     private val handler = Handler(player.applicationLooper)
     private val meter = PlaybackMeter()
     private val reported = mutableSetOf<Failure>()
     private var decoder: String? = null
+    private var width: Int? = null
+    private var height: Int? = null
+    private var fps: Float? = null
+    private var refreshHz: Float? = null
     private var closed = false
     private var hadContent = false
 
@@ -58,6 +63,14 @@ internal class PlaybackDiagnostics(
         if (!playing || discontinuity) handler.removeCallbacks(tick)
         if (playing && (!wasPlaying || discontinuity)) {
             hadContent = true
+            // Keep the numeric values. The player can already be detached or
+            // showing an ad when the summary is assembled.
+            player.videoFormat?.let {
+                width = it.width
+                height = it.height
+                fps = it.frameRate
+            }
+            refreshHz = view.display?.refreshRate ?: refreshHz
             sample()
             handler.postDelayed(tick, 1000)
         }
@@ -80,14 +93,11 @@ internal class PlaybackDiagnostics(
             counters.droppedBufferCount, counters.droppedToKeyframeCount, player.totalBufferedDuration)
     }
 
-    private fun snapshot(errorCode: Int? = null): PlaybackStats {
-        val format = player.videoFormat.takeUnless { player.isPlayingAd }
-        return meter.snapshot(format?.width, format?.height, format?.frameRate,
-            view.display?.refreshRate, decoder, errorCode)
-    }
+    private fun snapshot(errorCode: Int? = null) =
+        meter.snapshot(width, height, fps, refreshHz, decoder, errorCode)
 
     fun issue(type: Failure, errorCode: Int? = null) {
-        if (remote && !closed && reported.add(type)) SentryLogger.record(type, snapshot(errorCode))
+        if (remote && !closed && reported.add(type)) report(type, snapshot(errorCode))
     }
 
     fun flush() {

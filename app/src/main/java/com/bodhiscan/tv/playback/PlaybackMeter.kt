@@ -68,7 +68,8 @@ internal class PlaybackMeter {
                 worst = maxOf(worst, delta)
                 samplesWithDrops++
                 if (buffer >= 0) bufferedMs = minOf(bufferedMs ?: buffer, buffer)
-                lastDropMs?.let { if (now - it in 6000L..10000L) recurring++ }
+                // One-second samples are approximate, including scheduler jitter.
+                lastDropMs?.let { if ((now - it + 500) / 1000 in 6L..10L) recurring++ }
                 lastDropMs = now
             }
         } else lastDropMs = null

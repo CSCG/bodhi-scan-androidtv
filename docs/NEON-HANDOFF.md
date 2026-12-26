@@ -1,5 +1,16 @@
 # Neon handoff for BodhiScan Android TV
 
+## 1.5.1 · version code 5
+
+[Run the picture stutter comparison and read Sentry](PLAYBACK-DIAGNOSTICS.md). Install only the Android TV APK. Hub, PHP streaming, Rumor, capture presets, Roku and Bunny need no changes.
+
+- Android TV keeps the existing public TV/Roku ingest destination. It uses the [Hub PHP reporter](https://github.com/CSCG/bodhi-scan-v1/blob/60d1ac5/dreamhost/private/sentry.php) and [portal reporter](https://github.com/CSCG/bodhi-scan-app/blob/16044cf/streaming-portal/api/sentry.php) conventions for Sentry Store JSON, public-key header, release, environment, surface and short HTTP timeouts. The [portal frontend](https://github.com/CSCG/bodhi-scan-app/blob/16044cf/streaming-portal/app.js) also suppresses duplicate events. [BIGIA Capture](https://github.com/CSCG/VirtualDubBIGIA/blob/d2dc376/bigia-capture/src/sentry.rs) provides the precedent for a 60-second dedupe window, 25 asynchronous events per process and bounded pending crash storage.
+- The build reads the Gradle property or build environment variable `BODHI_SENTRY_DSN` in that order. Unset uses the existing public default. Set it to `off` to disable uploads and the crash hook. A custom destination must be an HTTPS public DSN such as `https://PUBLIC_KEY@sentry.example/123`. Rebuild to apply. Never put a Sentry account token or private key into the APK.
+- Android uses OkHttp on an IO dispatcher with a two-second connect timeout, a three-second total deadline, no redirect and no network retry. Playback quality issues report at most once per selection per category. Healthy sessions and Demo generate no playback uploads. No Sentry SDK, session replay, network breadcrumbs or customer identifiers are needed.
+- The payload contains app version, build, API level, manufacturer and model, fixed categories and numeric playback stats with recognized decoder names. The JVM crash handler records only class and method symbols and line numbers. It always delegates to Android's previous handler. Keep PINs, session tokens, client names, URLs, media titles, response bodies, exception messages and device identifiers out of reports.
+- CI disables automatic transport. Tests use fake HTTP responses, a simulated player and real Media3 counter types. Live Sentry acceptance, decoder performance, actual frame presentation and the affected customer MP4 require device checks. Do not deliberately crash customer devices or send production test issues.
+- Regenerate the 59.94 fps check with `tools/make-motion-check.sh`. It reuses the original 30 fps test's audio track. Keep a smooth motion reference alongside real streaming tests.
+
 ## 1.5.0 · version code 4
 
 [Install guide and device checklist](INSTALL-TV.md) · [GitHub builds](https://github.com/CSCG/bodhi-scan-androidtv/actions/workflows/android.yml?query=branch%3Amain)

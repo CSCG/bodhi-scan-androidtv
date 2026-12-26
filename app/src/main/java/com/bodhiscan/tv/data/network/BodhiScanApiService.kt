@@ -55,10 +55,12 @@ class BodhiScanApiService(
         val request = post("play_ads.php", mapOf(
             "token" to token, "video_id" to videoId, "play_id" to UUID.randomUUID().toString()
         ))
-        val body = policy.newCall(request).readBody() ?: return@withContext null
-        try {
+        val body = policy.newCall(request).readBody()
+        val decision = try {
             gson.fromJson(body, PlaybackDecision::class.java)?.ads
         } catch (_: JsonParseException) { null }
+        if (decision == null) report(Failure.POLICY_UNAVAILABLE)
+        decision
     }
 
     override suspend fun fetchConfig(): ConfigResponse = withContext(Dispatchers.IO) {

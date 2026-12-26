@@ -62,6 +62,12 @@ class StreamingApiTest {
         service.sendEvent("", 4, "play", 0)
         service.sendEvent("event-token", 0, "play", 0)
         assertTrue(requests.isEmpty())
+        assertTrue(failures.isEmpty())
+    }
+
+    @Test fun unavailablePolicyReportsOnlyACategoryAndAllowsContent() = runBlocking {
+        assertNull(service("private", 502).playbackAds("private-token", 4))
+        assertEquals(listOf(SentryLogger.Failure.POLICY_UNAVAILABLE), failures)
     }
 
     @Test fun sparseOrInvalidTapesAndAdsDoNotBreakValidVideos() {

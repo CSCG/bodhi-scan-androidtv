@@ -3,6 +3,15 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The public ingest DSN is shared with Roku. CI can select a TV-only project
+// or disable reporting without changing the client code.
+val sentryDsn = providers.gradleProperty("BODHI_SENTRY_DSN")
+    .orElse(providers.environmentVariable("BODHI_SENTRY_DSN"))
+    .orElse("https://69210eb4f5b937ecc5b25f5f5abf2143@o4506537273393152.ingest.us.sentry.io/4512023646240768").get().trim()
+val publicDsn = sentryDsn.takeIf {
+    it.matches(Regex("""https://[A-Za-z0-9_-]+@[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9_.-]+)+/?"""))
+}.orEmpty()
+
 android {
     namespace = "com.bodhiscan.tv"
     compileSdk = 36
@@ -11,8 +20,9 @@ android {
         applicationId = "com.bodhiscan.tv"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.5.0"
+        versionCode = 5
+        versionName = "1.5.1"
+        buildConfigField("String", "SENTRY_DSN", "\"" + publicDsn + "\"")
     }
 
     signingConfigs {
@@ -48,10 +58,12 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            it.systemProperty("bodhiscan.test", "true")
             it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
     }

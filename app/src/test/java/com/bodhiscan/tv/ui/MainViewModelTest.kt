@@ -67,10 +67,29 @@ class MainViewModelTest {
         assertFalse(state.isLoading)
         assertNull(state.ads)
         assertTrue(state.videos.all { it.videoUrl.startsWith("asset:///") })
+        assertEquals("asset:///tv-motion.mp4", state.videos[2].videoUrl)
         vm.onVideoSelected(state.videos.first(), 0)
         vm.uiState.value.playback!!.playing(0, 60_000, 0)
         assertTrue(api.events.isEmpty())
         assertEquals(0, api.requests)
+    }
+
+    @Test fun offlineMotionCheckHasLocalResultsAndNoAccountActivity() {
+        val vm = MainViewModel(api)
+        vm.loadDemoCollection()
+        val state = vm.uiState
+        vm.onVideoSelected(state.value.videos[2], 0)
+        val tape = requireNotNull(state.value.playback)
+        tape.playing(0, 60_000, 0)
+        tape.complete(60_000)
+        vm.onPlayerDismissed()
+        tape.onSummary("0 frames dropped")
+        assertEquals(2 to "0 frames dropped", state.value.lastCheck)
+        vm.onBackToAuth()
+        tape.onSummary("old results")
+        assertNull(state.value.lastCheck)
+        assertEquals(0, api.requests)
+        assertTrue(api.events.isEmpty())
     }
 
     @Test fun backAndLatePolicyCannotStartOrOverrideAnotherPlay() {

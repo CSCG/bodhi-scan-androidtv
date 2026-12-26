@@ -118,9 +118,14 @@ class MainViewModel(
             description = "The same offline test with chapter markers. Choose a starting point with your remote.",
             chapters = listOf(VideoChapter(0, "Start"), VideoChapter(20, "Midpoint check"), VideoChapter(40, "Final section"))
         )
+        val motionTape = VideoItem(
+            id = -3, title = "Tape 3 · Motion check at 59.94 fps",
+            description = "Watch the moving marker for one minute. Compare the drop count with Tape 1, the 30 fps check.",
+            videoUrl = "asset:///tv-motion.mp4"
+        )
         _uiState.update { it.copy(
             currentScreen = AppScreen.SELECTION, isLoading = false, pin = "", statusError = null,
-            collectionTitle = "Demo Archive · Offline test", videos = listOf(testTape, chapterTape)
+            collectionTitle = "Demo Archive · Offline test", videos = listOf(testTape, chapterTape, motionTape)
         ) }
     }
 

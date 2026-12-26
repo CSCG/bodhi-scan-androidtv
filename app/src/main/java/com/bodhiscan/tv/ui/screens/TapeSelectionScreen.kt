@@ -135,7 +135,8 @@ fun TapeSelectionScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 currentFocusedVideo?.let { video ->
-                    FocusedTape(video, state.positions[video.id] ?: 0)
+                    FocusedTape(video, state.positions[video.id] ?: 0,
+                        state.lastCheck?.takeIf { it.first == state.focusedIndex }?.second)
                 }
             }
 
@@ -384,8 +385,9 @@ private fun BackToPinButton(
 }
 
 @Composable
-private fun FocusedTape(video: VideoItem, position: Long) {
+private fun FocusedTape(video: VideoItem, position: Long, summary: String?) {
     val details = buildList {
+        if (summary != null) add(summary)
         if (position == TapeSession.WATCHED) add("Watched")
         if (position > 0) add("Resume at " + tapeTime(position))
         if (video.chapters.isNotEmpty()) add("${video.chapters.size} chapters")

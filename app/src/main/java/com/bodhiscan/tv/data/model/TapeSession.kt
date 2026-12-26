@@ -8,7 +8,8 @@ class TapeSession(
     val video: VideoItem,
     startMs: Long = 0,
     private val save: (Long) -> Unit = {},
-    private val send: (String, Long) -> Unit = { _, _ -> }
+    private val send: (String, Long) -> Unit = { _, _ -> },
+    val onSummary: (String) -> Unit = {}
 ) {
     var positionMs = startMs.coerceAtLeast(0)
         private set

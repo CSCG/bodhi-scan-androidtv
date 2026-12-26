@@ -15,6 +15,8 @@ import androidx.media3.exoplayer.ima.ImaAdsLoader
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.bodhiscan.tv.data.model.TapeSession
+import com.bodhiscan.tv.data.network.SentryLogger.Failure
+import com.bodhiscan.tv.playback.PlaybackDiagnostics
 import java.util.UUID
 
 /** IMA owns VAST measurement. The streaming service sees only content events. */
@@ -54,11 +56,14 @@ class RumorPlayback(
         .setSeekBackIncrementMs(10_000)
         .setSeekForwardIncrementMs(10_000)
         .build()
+    private val diagnostics = PlaybackDiagnostics(player, view,
+        remote = contentUrl.startsWith("https://", ignoreCase = true), onSummary = tape?.onSummary ?: {})
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             if (released) return
             view.keepScreenOn = player.isPlaying
+            diagnostics.update(foreground, events.contains(Player.EVENT_POSITION_DISCONTINUITY))
             if (player.playbackState == Player.STATE_ENDED && !player.isPlayingAd) {
                 tape?.complete(player.contentPosition)
                 onFinished()
@@ -80,6 +85,7 @@ class RumorPlayback(
                 resumeWithoutAds()
             } else {
                 failed = true
+                diagnostics.issue(Failure.PLAYBACK_ERROR, error.errorCode)
                 handler.removeCallbacks(monitor)
                 checkpoint()
                 tape?.error()
@@ -116,6 +122,7 @@ class RumorPlayback(
             }
             val watchAds = !fallback && tag != null
             if (watchAds && ((ad && now - lastProgress > 8000) || (!sawContent && now - lastProgress > 12000))) {
+                diagnostics.issue(Failure.AD_TIMEOUT)
                 resumeWithoutAds()
             }
             lastPosition = position
@@ -141,6 +148,8 @@ class RumorPlayback(
     fun stop() {
         if (released || !foreground) return
         foreground = false
+        diagnostics.flush()
+        diagnostics.update(foreground)
         resumeOnStart = player.playWhenReady && !failed
         handler.removeCallbacks(monitor)
         checkpoint()
@@ -175,6 +184,7 @@ class RumorPlayback(
         if (released) return
         checkpoint()
         released = true
+        diagnostics.close()
         handler.removeCallbacksAndMessages(null)
         view.keepScreenOn = false
         view.player = null

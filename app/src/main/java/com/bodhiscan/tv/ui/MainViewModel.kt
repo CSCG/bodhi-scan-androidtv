@@ -31,6 +31,7 @@ data class UiState(
     val videos: List<VideoItem> = emptyList(),
     val positions: Map<Int, Long> = emptyMap(),
     val focusedIndex: Int = 0,
+    val lastCheck: Pair<Int, String>? = null,
     val playback: TapeSession? = null,
     val ads: RumorConfig? = null,
     val playbackAds: RumorConfig? = null,
@@ -144,11 +145,16 @@ class MainViewModel(
             },
             send = { event, position ->
                 if (token != null) apiService.sendEvent(token, video.id, event, position)
+            },
+            onSummary = { message ->
+                _uiState.update {
+                    if (it.adSession == state.adSession) it.copy(lastCheck = index to message) else it
+                }
             }
         )
         _uiState.update { it.copy(
             playback = session, focusedIndex = index, currentScreen = AppScreen.PLAYER,
-            loadingPlayback = token != null, playbackAds = null
+            loadingPlayback = token != null, playbackAds = null, lastCheck = null
         ) }
         if (token != null) {
             policyJob = viewModelScope.launch {

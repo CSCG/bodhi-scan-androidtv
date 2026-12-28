@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import com.bodhiscan.tv.data.model.VideoChapter
 import com.bodhiscan.tv.data.model.VideoItem
 import com.bodhiscan.tv.ui.screens.AuthScreen
+import com.bodhiscan.tv.ui.screens.PlayerChaptersOverlay
 import com.bodhiscan.tv.ui.screens.TapeSelectionScreen
 import com.bodhiscan.tv.ui.theme.BodhiScanTheme
 import org.junit.Assert.assertEquals
@@ -49,5 +50,43 @@ class RemoteNavigationTest {
         }
         compose.onNodeWithText("1:05    Birthday").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
         compose.runOnIdle { assertEquals(listOf(35 to 65_000L), plays) }
+    }
+
+    @Test fun tapeCardShowsChapterBadgeOnlyWhenTwoOrMoreChaptersExist() {
+        val tapes = listOf(
+            VideoItem(id = 1, title = "Tape 1", videoUrl = "https://example.org/1.mp4",
+                chapters = listOf(VideoChapter(0, "Start"), VideoChapter(60, "Middle"))),
+            VideoItem(id = 2, title = "Tape 2", videoUrl = "https://example.org/2.mp4",
+                chapters = listOf(VideoChapter(0, "Only one")))
+        )
+        compose.setContent {
+            BodhiScanTheme {
+                TapeSelectionScreen(UiState(videos = tapes), {}, { _, _ -> }, {})
+            }
+        }
+        compose.onNodeWithTag("tape_chapter_badge_1", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("2 ch")
+        compose.onNodeWithTag("tape_chapter_badge_2", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun inPlayerChaptersOverlayHighlightsActiveAndSeeksOnSelect() {
+        val chapters = listOf(
+            VideoChapter(0, "Opening"),
+            VideoChapter(723, "Christmas Morning"),
+            VideoChapter(1500, "Dinner")
+        )
+        val selected = mutableListOf<Int>()
+        compose.setContent {
+            BodhiScanTheme {
+                PlayerChaptersOverlay(chapters = chapters, activeIndex = 1, onSelect = { selected.add(it.seconds) }, onClose = {})
+            }
+        }
+        compose.onNodeWithText("Now").assertIsDisplayed()
+        compose.onNodeWithTag("player_chapter_item_1").assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        compose.onNodeWithTag("player_chapter_item_2").assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        compose.runOnIdle { assertEquals(listOf(1500), selected) }
     }
 }

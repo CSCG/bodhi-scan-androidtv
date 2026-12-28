@@ -34,7 +34,7 @@ private class TestApi : StreamingApi {
         requests++
         return decision.await()
     }
-    override fun sendEvent(token: String, videoId: Int, event: String, positionSeconds: Long) {
+    override fun sendEvent(token: String, videoId: Int, event: String, positionSeconds: Long, detail: String?) {
         events.add(event)
     }
 }
@@ -149,5 +149,13 @@ class MainViewModelTest {
         assertEquals(AppScreen.AUTH, vm.uiState.value.currentScreen)
         assertEquals("Expired", vm.uiState.value.statusError)
         assertEquals("", vm.uiState.value.pin)
+    }
+
+    @Test fun archiveExpiryBannerAppearsWithinFourteenDays() {
+        assertEquals("Smith Family", formatCollectionTitle("Smith Family", null))
+        assertEquals("Smith Family", formatCollectionTitle("Smith Family", 15))
+        assertEquals("Smith Family (Archive active: 14 days remaining)", formatCollectionTitle("Smith Family", 14))
+        assertEquals("Smith Family (Archive active: 3 days remaining)", formatCollectionTitle("Smith Family", 3))
+        assertEquals("Digitized Memories (Archive active: 0 days remaining)", formatCollectionTitle("", 0))
     }
 }

@@ -39,6 +39,15 @@ data class UiState(
     val adSession: String = UUID.randomUUID().toString()
 )
 
+internal fun formatCollectionTitle(title: String?, expiresInDays: Int?): String {
+    val base = title?.takeIf { it.isNotBlank() } ?: "Digitized Memories"
+    return if (expiresInDays != null && expiresInDays <= 14) {
+        "$base (Archive active: $expiresInDays days remaining)"
+    } else {
+        base
+    }
+}
+
 class MainViewModel(
     private val apiService: StreamingApi = BodhiScanApiService(),
     private val history: WatchHistory? = null
@@ -97,7 +106,7 @@ class MainViewModel(
             eventToken = response.eventToken
             _uiState.update { it.copy(
                 currentScreen = AppScreen.SELECTION, isLoading = false, pin = "",
-                collectionTitle = response.title ?: "Digitized Memories",
+                collectionTitle = formatCollectionTitle(response.title, response.expiresInDays),
                 videos = videos, positions = positions, ads = response.ads,
                 adSession = UUID.randomUUID().toString()
             ) }
@@ -148,8 +157,8 @@ class MainViewModel(
                     _uiState.update { it.copy(positions = it.positions + (video.id to value)) }
                 }
             },
-            send = { event, position ->
-                if (token != null) apiService.sendEvent(token, video.id, event, position)
+            send = { event, position, detail ->
+                if (token != null) apiService.sendEvent(token, video.id, event, position, detail)
             },
             onSummary = { message ->
                 _uiState.update {

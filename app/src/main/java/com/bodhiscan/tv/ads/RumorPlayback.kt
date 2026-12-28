@@ -88,7 +88,7 @@ class RumorPlayback(
                 diagnostics.issue(Failure.PLAYBACK_ERROR, error.errorCode)
                 handler.removeCallbacks(monitor)
                 checkpoint()
-                tape?.error()
+                tape?.error(error.errorCodeName)
                 onContentError()
             }
         }
@@ -178,6 +178,20 @@ class RumorPlayback(
         player.setMediaItem(MediaItem.fromUri(contentUrl), resumeAt)
         player.prepare()
         player.playWhenReady = shouldPlay
+    }
+
+    fun currentContentPositionMs(): Long =
+        if (released) 0L else player.contentPosition.coerceAtLeast(0L)
+
+    fun seekToContentMs(positionMs: Long) {
+        if (released || failed || player.isPlayingAd) return
+        val target = positionMs.coerceAtLeast(0L).let { pos ->
+            val duration = player.contentDuration
+            if (duration > 0) pos.coerceAtMost(duration) else pos
+        }
+        contentPosition = target
+        lastProgress = SystemClock.elapsedRealtime()
+        player.seekTo(target)
     }
 
     fun release() {

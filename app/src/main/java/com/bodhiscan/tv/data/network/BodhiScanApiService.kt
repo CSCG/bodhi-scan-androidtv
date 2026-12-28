@@ -25,7 +25,11 @@ interface StreamingApi {
     suspend fun fetchConfig(): ConfigResponse
     suspend fun authenticate(code: String): AuthResponse
     suspend fun playbackAds(token: String, videoId: Int): RumorConfig?
-    fun sendEvent(token: String, videoId: Int, event: String, positionSeconds: Long)
+    fun sendEvent(token: String, videoId: Int, event: String, positionSeconds: Long, detail: String? = null)
+}
+
+internal fun safeErrorDetail(raw: String?): String? = raw?.trim()?.takeIf {
+    it.matches(Regex("""ERROR_CODE_[A-Z0-9_]{1,120}"""))
 }
 
 class BodhiScanApiService(
@@ -89,12 +93,17 @@ class BodhiScanApiService(
     }
 
     // Events go only to the streaming API and never block or retry a tape start.
-    override fun sendEvent(token: String, videoId: Int, event: String, positionSeconds: Long) {
+    // On error events, only a fixed Media3 error code name (ERROR_CODE_*) is attached.
+    override fun sendEvent(token: String, videoId: Int, event: String, positionSeconds: Long, detail: String?) {
         if (token.isBlank() || videoId <= 0) return
-        val request = post("event.php", mapOf(
+        val payload = mutableMapOf<String, Any>(
             "token" to token, "video_id" to videoId, "event" to event,
             "position_s" to positionSeconds.coerceIn(0L, 86400L)
-        ))
+        )
+        if (event == "error") {
+            safeErrorDetail(detail)?.let { payload["detail"] = it }
+        }
+        val request = post("event.php", payload)
         events.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = Unit
             override fun onResponse(call: Call, response: Response) = response.close()

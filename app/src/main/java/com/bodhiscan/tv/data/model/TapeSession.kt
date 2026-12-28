@@ -8,7 +8,7 @@ class TapeSession(
     val video: VideoItem,
     startMs: Long = 0,
     private val save: (Long) -> Unit = {},
-    private val send: (String, Long) -> Unit = { _, _ -> },
+    private val send: (String, Long, String?) -> Unit = { _, _, _ -> },
     val onSummary: (String) -> Unit = {}
 ) {
     var positionMs = startMs.coerceAtLeast(0)
@@ -25,10 +25,10 @@ class TapeSession(
             started = true
             lastReportedAt = now
             lastSavedAt = now
-            send("play", position / 1000)
+            send("play", position / 1000, null)
         } else if (now - lastReportedAt >= 30_000) {
             lastReportedAt = now
-            send("progress", position / 1000)
+            send("progress", position / 1000, null)
         }
         if (now - lastSavedAt >= 10_000) {
             lastSavedAt = now
@@ -47,15 +47,15 @@ class TapeSession(
         })
     }
 
-    fun error() {
-        if (!ended) send("error", positionMs / 1000)
+    fun error(detail: String? = null) {
+        if (!ended) send("error", positionMs / 1000, detail)
     }
 
     fun complete(position: Long) {
         if (ended || !started) return
         ended = true
         save(WATCHED)
-        send("complete", position.coerceAtLeast(0) / 1000)
+        send("complete", position.coerceAtLeast(0) / 1000, null)
     }
 
     companion object {

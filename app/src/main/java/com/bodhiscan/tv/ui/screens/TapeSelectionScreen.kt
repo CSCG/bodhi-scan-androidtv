@@ -205,7 +205,7 @@ private fun CassetteTapeCard(
     LaunchedEffect(requestFocus) {
         if (requestFocus) requester.requestFocus()
     }
-    val tapeNumber = remember(video.title, index) { video.getTapeNumber(index) }
+    val tapeNumber = remember(video.originalTitle, video.title, index) { video.getTapeNumber(index) }
 
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.05f else 1.0f,
@@ -259,14 +259,36 @@ private fun CassetteTapeCard(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // TAPE header
-                Text(
-                    text = stringResource(R.string.tape_header),
-                    color = tapeHeaderColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp
-                )
+                // TAPE header + optional chapter badge
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.tape_header),
+                        color = tapeHeaderColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                    if (video.chapters.size >= 2) {
+                        Text(
+                            text = "${video.chapters.size} ch",
+                            color = if (isFocused) Color.Black else BodhiCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(if (isFocused) BodhiCyan else Color(0xFF0F151F))
+                                .border(
+                                    width = 1.dp,
+                                    color = BodhiCyan.copy(alpha = if (isFocused) 1f else 0.6f),
+                                    shape = RoundedCornerShape(4.dp)
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("tape_chapter_badge_$index")
+                        )
+                    }
+                }
 
                 // Giant Tape Number & Cassette Spool Decor
                 Row(

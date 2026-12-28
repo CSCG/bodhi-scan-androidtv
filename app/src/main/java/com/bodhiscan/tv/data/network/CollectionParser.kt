@@ -28,16 +28,20 @@ internal fun Gson.collection(body: String): AuthResponse {
             id > 0 && it.substringBefore('?') == "/thumbs/video_$id.jpg"
         }?.let { "https://streaming.bodhiscan.com$it" }
         VideoItem(
-            id = id, title = item.text("title").orEmpty(), description = item.text("description"),
+            id = id, title = item.text("title").orEmpty(),
+            originalTitle = item.text("original_title"),
+            description = item.text("description"),
             videoUrl = source, thumbnailUrl = thumbnail, chapters = item.chapters()
         )
     }.toList()
     val ads = try {
         fromJson(json.get("ads"), RumorConfig::class.java)
     } catch (_: JsonParseException) { null }
+    val expiresInDays = json.text("expires_in_days")?.toIntOrNull()?.takeIf { it >= 0 }
     return AuthResponse(
         success = true, title = json.text("title"), videos = tapes, ads = ads,
         eventToken = json.text("event_token"),
+        expiresInDays = expiresInDays,
         message = if (tapes.isEmpty()) "No playable tapes found for this code." else null
     )
 }
